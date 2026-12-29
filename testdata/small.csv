@@ -1,0 +1,11 @@
+sample_id,collection_date,city,sample_type,st
+S01,2026-03-02,Kelowna,urine,ST131
+S02,2026-03-09,Kelowna,urine,ST131
+S03,2026-02-21,Kamloops,blood,ST131
+S04,2026-01-15,Victoria,rectal swab,ST38
+S05,2026-04-01,Victoria,rectal swab,ST38
+S06,2026-04-03,Nanaimo,urine,ST38
+S07,2025-11-30,Prince George,blood,ST410
+S08,2025-12-04,Prince George,wound,ST410
+S09,2025-10-12,Vancouver,urine,ST648
+S11,2026-05-20,Vancouver,blood,ST131
