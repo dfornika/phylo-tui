@@ -85,3 +85,53 @@ func TestShortBranchesStayVisible(t *testing.T) {
 		t.Errorf("a zero-length branch is drawn on its parent: %d, %d", x[a], x[1])
 	}
 }
+
+func TestPrune(t *testing.T) {
+	tr := build() // ((A:1,B:1):1,(C:1,D:1,E:2):2,F:3);
+	keep := map[string]bool{"A": true, "C": true, "E": true}
+	p, orig := tr.Prune(func(i int) bool { return keep[tr.Nodes[i].Name] })
+	if len(orig) != len(p.Nodes) {
+		t.Fatalf("orig %v for %d nodes", orig, len(p.Nodes))
+	}
+	var names []string
+	depth := map[string]float64{}
+	l := NewLayout(p)
+	for _, i := range l.Order {
+		names = append(names, p.Nodes[i].Name)
+		depth[p.Nodes[i].Name] = l.Depth[i]
+		if tr.Nodes[orig[i]].Name != p.Nodes[i].Name {
+			t.Errorf("orig maps %d to %d", i, orig[i])
+		}
+	}
+	if strings.Join(names, ",") != "A,C,E" {
+		t.Fatalf("leaves %v", names)
+	}
+	// A's parent had one kept child, so it goes and A's branch takes its length
+	if depth["A"] != 2 || depth["C"] != 3 || depth["E"] != 4 || len(p.Nodes[p.Root].Children) != 2 {
+		t.Errorf("depths %v, root children %v", depth, p.Nodes[p.Root].Children)
+	}
+	if q, _ := tr.Prune(func(int) bool { return false }); q != nil {
+		t.Error("nothing kept, but a tree")
+	}
+	// one leaf: the root keeps it as its only child
+	one, _ := tr.Prune(func(i int) bool { return tr.Nodes[i].Name == "F" })
+	if len(one.Nodes) != 2 || one.Nodes[1].Length != 3 {
+		t.Errorf("one leaf: %+v", one.Nodes)
+	}
+}
+
+func TestOwners(t *testing.T) {
+	tr := build()
+	l := NewLayout(tr)
+	x, _ := l.Columns(tr, 9, 1)
+	_, own := l.BandOwners(tr, x, 0, 6, 0, 9)
+	ab := 1
+	// row 0: the joint on the root's line starts AB's branch, then A's
+	if own[0][0] != int32(ab) || own[0][2] != int32(ab) || own[0][3] != int32(tr.Nodes[ab].Children[0]) {
+		t.Errorf("row 0 owners %v", own[0])
+	}
+	// row 2: the root's vertical line between its children
+	if own[2][0] != int32(tr.Root) || own[2][8] != -1 {
+		t.Errorf("row 2 owners %v", own[2])
+	}
+}

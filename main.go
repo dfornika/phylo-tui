@@ -42,6 +42,11 @@ func main() {
 	which := flag.Int("tree", 1, "which tree to show (`N`), when the file has several")
 	noMouse := flag.Bool("no-mouse", false, "leave the mouse to the terminal (M switches it in the viewer too)")
 	theme := flag.String("theme", "auto", "colours for a `THEME`: auto (follow the terminal), dark or light")
+	colour := flag.String("color", "", "colour the leaves by a metadata `COLUMN`, or none (o picks one in the viewer)")
+	flag.StringVar(colour, "colour", "", "the same as --color (`COLUMN`)")
+	branches := flag.Bool("branches", false, "with --color, colour the branches of clades that are all one colour too")
+	filter := flag.String("filter", "", "show only the leaves this `QUERY` matches, as f does (place=Eastport, date>=2026-01-01...)")
+	cols := flag.String("columns", "", "the metadata `COLUMNS` to show, in order, separated by commas")
 	frame := flag.String("frame", "", "print one screen of `WxH` cells as plain text and exit")
 	showVersion := flag.Bool("version", false, "show the version and exit")
 	flag.Usage = func() {
@@ -52,12 +57,13 @@ func main() {
 			"column holds the leaf IDs, unless --id-col names another.\n\n")
 		flag.PrintDefaults()
 	}
-	flag.Parse()
+	args := parseArgs(os.Args[1:])
+	set := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	if *showVersion {
 		fmt.Println("phylo-tui", version)
 		return
 	}
-	args := flag.Args()
 	metas = append(metas, args[min(1, len(args)):]...)
 
 	var sepRune rune
@@ -122,16 +128,52 @@ func main() {
 		}
 	}
 
+	o.Color, o.Branches, o.Filter = *colour, *branches, *filter
+	if o.Color == "none" {
+		o.Color = ""
+	}
+	if *demoFlag && !set["color"] && !set["colour"] {
+		o.Color, o.Branches = "sequence_type", true
+	}
+	if set["columns"] {
+		o.Columns = strings.Split(*cols, ",")
+	}
 	if *frame != "" {
 		w, h, err := size(*frame)
 		if err != nil {
 			fail(err)
 		}
-		fmt.Println(ui.Frame(o, w, h))
+		f, err := ui.Frame(o, w, h)
+		if err != nil {
+			fail(err)
+		}
+		fmt.Println(f)
 		return
 	}
-	if _, err := tea.NewProgram(ui.New(o), programOptions(os.Environ())...).Run(); err != nil {
+	m, err := ui.New(o)
+	if err != nil {
 		fail(err)
+	}
+	if _, err := tea.NewProgram(m, programOptions(os.Environ())...).Run(); err != nil {
+		fail(err)
+	}
+}
+
+// parseArgs parses the flags, which may come before or after the files,
+// and returns the files. After "--" everything is a file.
+func parseArgs(rest []string) []string {
+	var files []string
+	for {
+		_ = flag.CommandLine.Parse(rest) // flag.ExitOnError: errors exit
+		left := flag.Args()
+		if used := len(rest) - len(left); used > 0 && rest[used-1] == "--" {
+			return append(files, left...)
+		}
+		if len(left) == 0 {
+			return files
+		}
+		files = append(files, left[0])
+		rest = left[1:]
 	}
 }
 
