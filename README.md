@@ -8,19 +8,19 @@ needs nothing installed, so it runs on a cluster head node over SSH, in tmux
 
 ```
 phylo-tui · demo.nwk · 60 leaves · demo.csv: 5 columns · 2 without metadata, 1 row not in the tree, 1 near …
-0────────0.01─────0.02──────0.03─────0.04────────│ sample_id collection_date place     sample_type          ›
-                                   ┌─● S27       │ S27       2026-04-13      Westmoor  rectal swab
-                     ┌─────────────┤ ┌───┬● S32  │ S32       2026-03-26      Eastport  rectal swab
-                    ┌┤             └─┤   └● S05  │ S05       2026-04-17      Riverton  rectal swab
-                ┌───┤│               └● S34      │ S34       2026-04-05      Eastport  urine
-                │   │└─● S26                     │ S26       2026-04-12      Westmoor  blood
-                │   └─┬─────● S22                │ S22       2026-03-14      Eastport  blood
-      ┌─────────┤     └─● S58                    │ S58       2026-03-15      Eastport  sputum
-      │         │  ┌┬● S33                       │ S33       2026-04-26      Northvale urine
-      │         │┌─┤└● S54                       │ S54       2026-03-26      Northvale blood
-      │         └┤ └● S53                        │ S53       2026-03-23      Northvale blood
-┌─────┤          └┬● S06                         │ S06       2026-03-18      Northvale sputum
-S27 · from root 0.03982 · branch 0.002202                                  demo: made-up data · 1/60 · ? keys
+0──────0.01────0.02───0.03────0.04───────│ sample_id collection_date place     sample_type ›│ sequence_type
+                            ┌─● S27      │ S27       2026-04-13      Westmoor  rectal swab  │ ● ST405 8
+                 ┌──────────┤ ┌──┬● S32  │ S32       2026-03-26      Eastport  rectal swab  │ ● ST131 7
+                ┌┤          └─┤  └● S05  │ S05       2026-04-17      Riverton  rectal swab  │ ● ST73 7
+             ┌──┤│            └● S34     │ S34       2026-04-05      Eastport  urine        │ ● ST38 6
+             │  │└● S26                  │ S26       2026-04-12      Westmoor  blood        │ ● ST95 6
+             │  └┬────● S22              │ S22       2026-03-14      Eastport  blood        │ ● ST167 5
+     ┌───────┤   └─● S58                 │ S58       2026-03-15      Eastport  sputum       │ ● ST410 5
+     │       │ ┌┬● S33                   │ S33       2026-04-26      Northvale urine        │ ● ST648 5
+     │       │┌┤└● S54                   │ S54       2026-03-26      Northvale blood        │ ● ST69 5
+     │       └┤└● S53                    │ S53       2026-03-23      Northvale blood        │ ● ST10 4
+┌────┤        └┬● S06                    │ S06       2026-03-18      Northvale sputum       │ ○ no metadata 2
+S27 · sequence_type ST131 · from root 0.03982 · branch 0.002202            demo: made-up data · 1/60 · ? keys
 ```
 
 ## Use
@@ -31,9 +31,15 @@ phylo-tui tree.nwk metadata.csv        # with metadata (CSV or TSV)
 phylo-tui --meta a.csv --meta b.tsv tree.nwk
 phylo-tui --demo                       # a made-up tree and metadata
 phylo-tui --demo --frame 120x40        # print one screen as text and exit
+
+phylo-tui tree.nwk meta.csv --color place --branches
+phylo-tui tree.nwk meta.csv --filter 'collection_date>=2026-01-01 amr_level=high'
+phylo-tui tree.nwk meta.csv --columns place,sample_type
 ```
 
-`phylo-tui --help` lists every flag.
+`phylo-tui --help` lists every flag. Flags may come before or after the
+files. `--demo` opens coloured by sequence type, branches too
+(`--color none` turns that off).
 
 **Trees.** Newick, as IQ-TREE, FastTree, RAxML and BEAST write it: quoted
 labels, `[...]` comments, support values on internal nodes, missing branch
@@ -48,20 +54,85 @@ listed, and IDs that differ only in case, spaces, quotes or underscores are
 joined and listed too (`--strict` turns that off). Press `u` to see all of
 these.
 
+## Find and mark
+
+**Search** (`/`) marks the leaves that match as you type and moves to the
+first; `n` and `N` go to the next and previous, and `esc` clears it.
+**Filter** (`f`) draws only the leaves that match: the tree is cut down to
+them, with the branches between kept at their full length, so distances
+from the root stay as they were. `F` shows every leaf again. Selections,
+highlights and colours stay with their leaves through a filter.
+
+Both take the same query. Words are all ANDed:
+
+| Query | Matches |
+| --- | --- |
+| `ST131` | the text in the leaf name or any value, in any case |
+| `!ST131` | not anywhere |
+| `place=Eastport,Ashford` | a value that is one of these (any case) |
+| `place!=Eastport` | a value that is none of these |
+| `sample_type~swab`, `!~` | a value that holds the text, or doesn't |
+| `collection_date>=2026-03-01`, `>`, `<`, `<=` | numbers compare as numbers, anything else as text, so ISO dates work |
+| `sample_type="rectal swab"` | quotes keep spaces in |
+| `name~S0` | the leaf name (also `leaf=`, `id=`) |
+
+A column can be named by the start of its header when only one header
+starts that way (`coll>=2026-03`). A leaf with no metadata row has empty
+values.
+
+**The cursor can sit on a clade.** `←` (or `h`) moves the cursor from a
+leaf to the node above it, and again to the node above that; `→` goes back
+down. The clade under the cursor is drawn in heavy lines, and the status
+line says how many leaves it has and its branch length and label (often a
+support value). Clicking a branch puts the cursor on that node.
+
+**Select** with `space` (the leaf or the whole clade under the cursor;
+again to unselect), `Shift+↑ ↓` or `J K` to select while moving, a mouse
+drag over rows, `a` for every leaf shown and `A` for none. Selected leaves
+are underlined and marked with ▌ beside the table.
+
+**Highlight** with `m`: it asks for a label and marks the selection (or,
+with nothing selected, the clade under the cursor) with ◆ in a colour of
+its own, listed in the legend. `x` takes the highlight off, `X` clears them
+all. Up to eight at a time.
+
+**Colour by a column** with `o`, or a click on a column heading. Text
+columns get a colour for each value (the eleven commonest, when there are
+more than twelve, and the rest as "others"); numbers and dates get a
+gradient, and `t` in the picker colours them as values instead. `b` in the
+picker colours the branches of every clade whose leaves are all one colour.
+The legend on the right (`O` hides it) counts the leaves shown for each
+colour and highlight; clicking a line selects those leaves.
+
+**Columns:** `C` picks which table columns show and in what order.
+
+With 256 colours or more the colours are Tableau's 10 (and two more) and a
+viridis gradient. With 16 colours they are the terminal's own, picked to
+stay apart, and with none (`NO_COLOR`) the markers become the digits and
+letters the legend lists.
+
 ## Keys
 
 | Key | Does |
 | --- | --- |
-| `↑ ↓` `j k`, `PgUp PgDn`, `g G` | move leaf by leaf, by a page, to the ends |
+| `↑ ↓` `j k`, `PgUp PgDn`, `g G` | move leaf by leaf (from a clade, to the leaf past it), by a page, to the ends |
+| `← →` `h l` | tree: to the node above, and back down; table: scroll the columns |
+| `< >`, `Shift+← →` | pan the tree when zoomed in |
 | `Tab` | switch between the tree and the table |
-| `← →` `h l` | tree: pan when zoomed in; table: scroll the columns |
 | `+ −`, `0` | zoom the tree sideways; fit it again |
 | `s` | scale bar from the root or from the tips |
+| `/`, `n N`, `esc` | search; next and previous match; clear the search |
+| `f`, `F` | show only the leaves that match; show them all |
+| `space`, `Shift+↑ ↓` `J K`, `a A` | select the leaf or clade; select while moving; all, none |
+| `m`, `x`, `X` | highlight the selection; take it off; clear all |
+| `o`, `O`, `C` | colour by a column; legend on or off; pick the table's columns |
 | `u` | leaves and rows that don't match |
 | `M` | mouse on or off (off lets the terminal select text) |
 | `?`, `q` | keys, quit |
 
-Click a row to move there; the wheel scrolls, Shift+wheel scrolls sideways.
+Click a row to move there, a branch to go to its node, a column heading to
+colour by it and a legend line to select its leaves; drag over rows to
+select them. The wheel scrolls, Shift+wheel scrolls sideways.
 
 ## Build
 
@@ -72,12 +143,12 @@ go test ./...
 
 ## Plan
 
-This is the first of five rounds:
+This is the second of five rounds:
 
-1. **Read and draw** (this): Newick and metadata, tree and table lined up,
+1. **Read and draw** (done): Newick and metadata, tree and table lined up,
    scrolling, zoom, scale bar, `--demo`.
-2. **Find and mark**: search and filter, selection, colour by a column,
-   legend, highlights, column picker.
+2. **Find and mark** (this): search and filter, selection, colour by a
+   column, legend, highlights, column picker.
 3. **Reshape**: collapse clades with summary rows, re-root, ladderize,
    long-branch breaks, an overview zoom for very large trees.
 4. **Get things out**: Newick of a subtree, leaf lists, rows, SVG, a

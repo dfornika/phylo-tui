@@ -64,13 +64,22 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
+func frame(t *testing.T, o Options, w, h int) string {
+	t.Helper()
+	f, err := Frame(o, w, h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
 func TestFrames(t *testing.T) {
 	small := load(t, fixture(t, "small.nwk"), fixture(t, "small.csv"))
-	golden(t, "small", Frame(small, 100, 16))
-	golden(t, "small-no-meta", Frame(load(t, fixture(t, "small.nwk"), ""), 80, 14))
-	golden(t, "cladogram", Frame(load(t, fixture(t, "nolengths.nwk"), ""), 60, 10))
+	golden(t, "small", frame(t, small, 100, 16))
+	golden(t, "small-no-meta", frame(t, load(t, fixture(t, "small.nwk"), ""), 80, 14))
+	golden(t, "cladogram", frame(t, load(t, fixture(t, "nolengths.nwk"), ""), 60, 10))
 	nwk, csv := demo.Generate(demo.Size, 1)
-	golden(t, "demo", Frame(load(t, nwk, csv), 120, 30))
+	golden(t, "demo", frame(t, load(t, nwk, csv), 120, 30))
 }
 
 // press sends keys to a sized model, one key or rune per string.
@@ -88,6 +97,16 @@ func press(m Model, keys ...string) Model {
 			msg = tea.KeyPressMsg{Code: tea.KeyRight}
 		case "esc":
 			msg = tea.KeyPressMsg{Code: tea.KeyEscape}
+		case "enter":
+			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+		case "space":
+			msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+		case "left":
+			msg = tea.KeyPressMsg{Code: tea.KeyLeft}
+		case "backspace":
+			msg = tea.KeyPressMsg{Code: tea.KeyBackspace}
+		case "shift+down":
+			msg = tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}
 		default:
 			r := []rune(k)[0]
 			msg = tea.KeyPressMsg{Code: r, Text: k}
@@ -99,7 +118,11 @@ func press(m Model, keys ...string) Model {
 }
 
 func sized(o Options, w, h int) Model {
-	next, _ := New(o).Update(tea.WindowSizeMsg{Width: w, Height: h})
+	m, err := New(o)
+	if err != nil {
+		panic(err)
+	}
+	next, _ := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	return next.(Model)
 }
 
@@ -123,9 +146,9 @@ func TestKeys(t *testing.T) {
 	if m.zoom != fitZoom+2 || m.widest < m.treeFit() {
 		t.Fatalf("zoom %d widest %d", m.zoom, m.widest)
 	}
-	m = press(m, "l", "l")
+	m = press(m, ">", ">")
 	if m.pan == 0 {
-		t.Error("l doesn't pan the zoomed tree")
+		t.Error("> doesn't pan the zoomed tree")
 	}
 	m = press(m, "0")
 	if m.zoom != fitZoom || m.pan != 0 {
@@ -187,6 +210,25 @@ func TestLarge(t *testing.T) {
 		_ = m.Render()
 		took := time.Since(start)
 		t.Logf("%d leaves: read, joined, laid out and drawn in %v", c.n, took)
+		if took > c.limit && !raceEnabled {
+			t.Errorf("%d leaves took %v (aim: under %v)", c.n, took, c.limit)
+		}
+
+		// colour, filter, search, select and highlight, then a few frames
+		start = time.Now()
+		o.Color, o.Branches = "place", true
+		m = sized(o, 160, 50)
+		m = press(m, "f")
+		m = typeText(m, "amr_level=high")
+		m = press(m, "enter", "/")
+		m = typeText(m, "eastport")
+		m = press(m, "enter", "n", "left", "left", "space", "m", "enter", "j", "G")
+		for range 5 {
+			m = press(m, "k")
+			_ = m.Render()
+		}
+		took = time.Since(start)
+		t.Logf("%d leaves: coloured, filtered to %d, searched, marked and drawn 5 times in %v", c.n, len(m.leaf), took)
 		if took > c.limit && !raceEnabled {
 			t.Errorf("%d leaves took %v (aim: under %v)", c.n, took, c.limit)
 		}

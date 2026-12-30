@@ -1,0 +1,243 @@
+package ui
+
+import (
+	"fmt"
+
+	"github.com/dfornika/phylo-tui/internal/query"
+)
+
+// setSearch marks the leaves the query matches; "" clears the marks.
+func (m *Model) setSearch(s string) error {
+	q, err := query.Parse(s, m.colNames)
+	if err != nil {
+		return err
+	}
+	m.search = s
+	if q == nil {
+		m.search = ""
+	}
+	for id := range m.match {
+		m.match[id] = q.Match(m.low[id], m.lowRow(id))
+	}
+	m.recount()
+	return nil
+}
+
+// recount counts the matches among the drawn leaves.
+func (m *Model) recount() {
+	m.nMatch = 0
+	for _, id := range m.leaf {
+		if m.match[id] {
+			m.nMatch++
+		}
+	}
+}
+
+// nextMatch moves the cursor to the next match below (d > 0) or above,
+// round from the end.
+func (m *Model) nextMatch(d int) {
+	if m.nMatch == 0 {
+		if m.search != "" {
+			m.message = "no match among the leaves shown"
+		}
+		return
+	}
+	n := len(m.leaf)
+	from := m.cursor
+	if m.up > 0 { // from a clade, start past its edge
+		lo, hi := m.cladeRows(m.cursorNode())
+		from = hi
+		if d < 0 {
+			from = lo
+		}
+	}
+	for k := 1; k <= n; k++ {
+		r := ((from+d*k)%n + n) % n
+		if m.match[m.leaf[r]] {
+			if (d > 0 && r <= from) || (d < 0 && r >= from) {
+				m.message = "search went round to the other end"
+			}
+			m.cursor, m.up = r, 0
+			return
+		}
+	}
+}
+
+// matchFrom puts the cursor on the first match at or after view row from,
+// as the search is typed.
+func (m *Model) matchFrom(from int) {
+	n := len(m.leaf)
+	for k := range n {
+		r := (from + k) % n
+		if m.match[m.leaf[r]] {
+			m.cursor, m.up = r, 0
+			return
+		}
+	}
+	m.cursor = from
+}
+
+// matchRank is which match view row r is (1 for the first), or 0.
+func (m Model) matchRank(r int) int {
+	if !m.match[m.leaf[r]] {
+		return 0
+	}
+	k := 0
+	for v := 0; v <= r; v++ {
+		if m.match[m.leaf[v]] {
+			k++
+		}
+	}
+	return k
+}
+
+// target is the leaves a selection action works on: the selected ones
+// among those drawn, or, with none selected, the clade or leaf under the
+// cursor.
+func (m Model) target() (ids []int, what string) {
+	for _, id := range m.leaf {
+		if m.sel[id] {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) > 0 {
+		return ids, "selected"
+	}
+	lo, hi := m.cladeRows(m.cursorNode())
+	for r := lo; r <= hi; r++ {
+		ids = append(ids, m.leaf[r])
+	}
+	if len(ids) == 1 {
+		return ids, "leaf"
+	}
+	return ids, "clade"
+}
+
+// toggle selects the leaf or clade under the cursor, or unselects it when
+// all of it is selected already.
+func (m *Model) toggle() {
+	lo, hi := m.cladeRows(m.cursorNode())
+	all := true
+	for r := lo; r <= hi && all; r++ {
+		all = m.sel[m.leaf[r]]
+	}
+	for r := lo; r <= hi; r++ {
+		m.sel[m.leaf[r]] = !all
+	}
+	if hi > lo {
+		verb := "selected"
+		if all {
+			verb = "unselected"
+		}
+		m.message = fmt.Sprintf("%s %s", verb, plural(hi-lo+1, "leaf", "leaves"))
+	}
+}
+
+// extend selects the cursor's leaf and the next one down (d > 0) or up,
+// and moves there, as Shift+arrows do.
+func (m *Model) extend(d int) {
+	if m.up > 0 {
+		lo, hi := m.cladeRows(m.cursorNode())
+		for r := lo; r <= hi; r++ {
+			m.sel[m.leaf[r]] = true
+		}
+		m.cursor, m.up = hi, 0
+		if d < 0 {
+			m.cursor = lo
+		}
+	}
+	m.sel[m.leaf[m.cursor]] = true
+	m.cursor = max(0, min(len(m.leaf)-1, m.cursor+d))
+	m.sel[m.leaf[m.cursor]] = true
+}
+
+// selectAll selects every drawn leaf, or unselects every leaf.
+func (m *Model) selectAll(on bool) {
+	if !on {
+		clear(m.sel)
+		return
+	}
+	for _, id := range m.leaf {
+		m.sel[id] = true
+	}
+}
+
+// selected counts the selected leaves among those drawn, and in all.
+func (m Model) selected() (shown, all int) {
+	for _, id := range m.leaf {
+		if m.sel[id] {
+			shown++
+		}
+	}
+	for _, s := range m.sel {
+		if s {
+			all++
+		}
+	}
+	return shown, all
+}
+
+// mark highlights the target leaves as a new group with this label. They
+// leave any group they were in.
+func (m *Model) mark(label string) {
+	m.hlGen++
+	ids, what := m.target()
+	if len(m.groups) >= maxHighlights {
+		// reuse a group nobody is in, or say no
+		free := -1
+		for g := range m.groups {
+			if m.groupSize(g) == 0 {
+				free = g
+				break
+			}
+		}
+		if free < 0 {
+			m.message = fmt.Sprintf("there are %d highlights already: x or X clears some", maxHighlights)
+			return
+		}
+		m.groups[free] = label
+		for _, id := range ids {
+			m.hl[id] = free
+		}
+	} else {
+		m.groups = append(m.groups, label)
+		for _, id := range ids {
+			m.hl[id] = len(m.groups) - 1
+		}
+	}
+	m.message = fmt.Sprintf("highlighted %s (%s) as %q", plural(len(ids), "leaf", "leaves"), what, label)
+}
+
+func (m Model) groupSize(g int) int {
+	n := 0
+	for _, h := range m.hl {
+		if h == g {
+			n++
+		}
+	}
+	return n
+}
+
+// unmark takes the target leaves out of their highlights.
+func (m *Model) unmark() {
+	m.hlGen++
+	ids, what := m.target()
+	n := 0
+	for _, id := range ids {
+		if m.hl[id] >= 0 {
+			m.hl[id] = -1
+			n++
+		}
+	}
+	m.message = fmt.Sprintf("took the highlight off %s (%s)", plural(n, "leaf", "leaves"), what)
+}
+
+// clearHighlights takes every highlight away.
+func (m *Model) clearHighlights() {
+	m.hlGen++
+	for i := range m.hl {
+		m.hl[i] = -1
+	}
+	m.groups = nil
+	m.message = "cleared the highlights"
+}

@@ -113,15 +113,40 @@ const (
 // whose lines cross the band are drawn, so a frame costs about the same for
 // any tree size.
 func (l *Layout) Band(t *Tree, x []int, top, n, left, w int) [][]uint8 {
+	dirs, _ := l.BandOwners(t, x, top, n, left, w)
+	return dirs
+}
+
+// BandOwners is Band, and for each cell the node whose line it is, or -1.
+// A node's line is its branch, from the joint on its parent's vertical line
+// to its own column, and its own vertical line down to its children: so
+// the cells of a clade are the cells owned by its nodes.
+func (l *Layout) BandOwners(t *Tree, x []int, top, n, left, w int) ([][]uint8, [][]int32) {
+	w = max(w, 0)
 	grid := make([][]uint8, n)
-	cells := make([]uint8, n*max(w, 0))
+	owner := make([][]int32, n)
+	cells := make([]uint8, n*w)
+	who := make([]int32, n*w)
+	for i := range who {
+		who[i] = -1
+	}
 	for r := range grid {
 		grid[r] = cells[r*w : (r+1)*w]
+		owner[r] = who[r*w : (r+1)*w]
 	}
-	set := func(r, c int, b uint8) {
+	// set adds directions to a cell. Where lines meet, the cell goes to
+	// the line of higher rank: a node's own column (rank 3) over a branch
+	// (2) over a parent's vertical line (1). So the joint where a branch
+	// leaves its parent's line starts that branch, and the joint in a
+	// node's own column is that node's.
+	rank := make([]uint8, n*w)
+	set := func(r, c int, b uint8, node int, rk uint8) {
 		r, c = r-top, c-left
 		if r >= 0 && r < n && c >= 0 && c < w {
 			grid[r][c] |= b
+			if k := r*w + c; rk >= rank[k] {
+				owner[r][c], rank[k] = int32(node), rk
+			}
 		}
 	}
 	bottom := top + n - 1
@@ -144,7 +169,7 @@ func (l *Layout) Band(t *Tree, x []int, top, n, left, w int) [][]uint8 {
 				if r < r1 {
 					b |= Down
 				}
-				set(r, xp, b)
+				set(r, xp, b, p, 1)
 			}
 		}
 		for _, c := range ch {
@@ -152,14 +177,14 @@ func (l *Layout) Band(t *Tree, x []int, top, n, left, w int) [][]uint8 {
 			if r < top || r > bottom {
 				continue
 			}
-			set(r, xp, Right)
+			set(r, xp, Right, c, 2)
 			for col := max(xp+1, left); col < min(x[c], left+w); col++ {
-				set(r, col, Left|Right)
+				set(r, col, Left|Right, c, 2)
 			}
-			set(r, x[c], Left)
+			set(r, x[c], Left, c, 3)
 		}
 	}
-	return grid
+	return grid, owner
 }
 
 // Glyph is the box-drawing character for a cell's directions.
@@ -184,4 +209,42 @@ var glyphs = [16]rune{
 	Left | Right | Up:        '┴',
 	Left | Right | Down:      '┬',
 	Left | Right | Up | Down: '┼',
+}
+
+// HeavyGlyph is Glyph in heavy lines, to pick out a clade.
+func HeavyGlyph(b uint8) rune {
+	return heavy[b&15]
+}
+
+// JointGlyph is a joint where a heavy branch leaves a light vertical line:
+// the cell where a picked-out clade's branch starts on its parent's line.
+func JointGlyph(b uint8) rune {
+	switch b & (Up | Down) {
+	case Up | Down:
+		return '┝'
+	case Up:
+		return '┕'
+	case Down:
+		return '┍'
+	}
+	return '╺'
+}
+
+var heavy = [16]rune{
+	0:                        ' ',
+	Up:                       '╹',
+	Down:                     '╻',
+	Up | Down:                '┃',
+	Left:                     '╸',
+	Left | Up:                '┛',
+	Left | Down:              '┓',
+	Left | Up | Down:         '┫',
+	Right:                    '╺',
+	Right | Up:               '┗',
+	Right | Down:             '┏',
+	Right | Up | Down:        '┣',
+	Left | Right:             '━',
+	Left | Right | Up:        '┻',
+	Left | Right | Down:      '┳',
+	Left | Right | Up | Down: '╋',
 }
