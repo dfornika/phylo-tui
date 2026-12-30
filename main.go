@@ -47,6 +47,10 @@ func main() {
 	branches := flag.Bool("branches", false, "with --color, colour the branches of clades that are all one colour too")
 	filter := flag.String("filter", "", "show only the leaves this `QUERY` matches, as f does (place=Eastport, date>=2026-01-01...)")
 	cols := flag.String("columns", "", "the metadata `COLUMNS` to show, in order, separated by commas")
+	midpoint := flag.Bool("midpoint", false, "root the tree at its midpoint (R in the viewer; T puts it back)")
+	ladder := flag.String("ladderize", "", "ladderize the tree: `up` (bigger clades on top) or down (L in the viewer)")
+	cutLong := flag.Bool("cut-long", false, "draw branches much longer than the rest cut short (b in the viewer)")
+	overview := flag.Bool("overview", false, "open with the whole tree on the screen, in braille (z in the viewer; on by default past 20,000 leaves)")
 	frame := flag.String("frame", "", "print one screen of `WxH` cells as plain text and exit")
 	showVersion := flag.Bool("version", false, "show the version and exit")
 	flag.Usage = func() {
@@ -129,6 +133,7 @@ func main() {
 	}
 
 	o.Color, o.Branches, o.Filter = *colour, *branches, *filter
+	o.Midpoint, o.Ladderize, o.Cut, o.Overview = *midpoint, *ladder, *cutLong, *overview
 	if o.Color == "none" {
 		o.Color = ""
 	}

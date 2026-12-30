@@ -188,11 +188,7 @@ func (p *paint) clades(m *Model) {
 	for k := len(pre) - 1; k >= 0; k-- {
 		i := pre[k]
 		if t.IsLeaf(i) {
-			s := p.slot[m.leaf[m.lay.Row[i]]]
-			if s < 0 || (s == other && !p.grad && len(p.cats) > maxCats) {
-				s = -1
-			}
-			p.uni[i] = s
+			p.uni[i] = p.shared(m.rowIDs(m.lay.Row[i], m.lay.Row[i]))
 			continue
 		}
 		u := p.uni[t.Nodes[i].Children[0]]
@@ -204,6 +200,22 @@ func (p *paint) clades(m *Model) {
 		}
 		p.uni[i] = u
 	}
+}
+
+// shared is the colour slot all these leaves have, or -1.
+func (p *paint) shared(ids []int) int {
+	s := -1
+	for k, id := range ids {
+		v := p.slot[id]
+		if v < 0 || (v == other && !p.grad && len(p.cats) > maxCats) {
+			return -1
+		}
+		if k > 0 && v != s {
+			return -1
+		}
+		s = v
+	}
+	return s
 }
 
 // slotStyle is the style of a slot.
@@ -256,6 +268,8 @@ type cache struct {
 	legendW   int
 	labelGen  int
 	longest   int
+	sumKey    string         // what the summary rows below depend on
+	sums      map[int]string // summary rows by their first leaf's place in ids
 }
 
 // legendLines is the legend: the colours, then the highlights.
@@ -276,7 +290,7 @@ func (m Model) makeLegend() []legendLine {
 	p := &m.paint
 	counts := map[int]int{}
 	if p.col >= 0 {
-		for _, id := range m.leaf {
+		for _, id := range m.ids {
 			counts[p.slot[id]]++
 		}
 	}
@@ -331,7 +345,7 @@ func (m Model) makeLegend() []legendLine {
 	first := true
 	for g, label := range m.groups {
 		n := 0
-		for _, id := range m.leaf {
+		for _, id := range m.ids {
 			if m.hl[id] == g {
 				n++
 			}
@@ -388,7 +402,7 @@ func (m *Model) legendClick(i int) {
 	}
 	clear(m.sel)
 	n := 0
-	for _, id := range m.leaf {
+	for _, id := range m.ids {
 		if lines[i].ids(id) {
 			m.sel[id] = true
 			n++

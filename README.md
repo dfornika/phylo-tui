@@ -35,6 +35,10 @@ phylo-tui --demo --frame 120x40        # print one screen as text and exit
 phylo-tui tree.nwk meta.csv --color place --branches
 phylo-tui tree.nwk meta.csv --filter 'collection_date>=2026-01-01 amr_level=high'
 phylo-tui tree.nwk meta.csv --columns place,sample_type
+
+phylo-tui tree.nwk --midpoint --ladderize up
+phylo-tui tree.nwk --cut-long          # draw an outgroup's long branch cut short
+phylo-tui big.nwk --overview           # the whole tree on the screen, in braille
 ```
 
 `phylo-tui --help` lists every flag. Flags may come before or after the
@@ -106,6 +110,39 @@ colour and highlight; clicking a line selects those leaves.
 
 **Columns:** `C` picks which table columns show and in what order.
 
+## Reshape
+
+**Fold** a clade with `c`: it becomes one row, drawn as ▸ with a dotted
+line as far as its deepest leaf and the number of leaves it holds. Its
+table row shows each value the clade's leaves share, the range of their
+numbers or dates, or how many values they have. `c` on a folded row opens
+it again (on a leaf, `c` folds the clade just above it), and `E` opens
+every fold. Folds stay through filters and ladderizing; selecting a folded
+row selects all its leaves.
+
+**Re-root** with `r`, on the middle of the branch above the leaf or clade
+under the cursor, as phylo does; `R` roots the tree at its midpoint (half
+way along the longest path between two leaves). Distances between leaves
+stay the same, and support values on internal nodes stay with the branch
+they belong to. **Ladderize** with `L`: bigger clades on top, then at the
+bottom, then the file's order again. `T` puts the tree back as the file
+has it, root and order. The title line says when the tree is drawn
+re-rooted, ladderized or with folds.
+
+**Long branches:** `b` draws branches more than four times longer than
+90% of the branches cut short, with ═ in them, so an outgroup or a far-off
+sample doesn't squash the rest of the tree. The status line gives a cut
+branch's true length, and the scale becomes a bar of a set length, since
+distances from the root no longer line up past a cut.
+
+**Overview:** `z` draws the tree in braille, four leaves a line, and then
+the whole tree on the screen; `z` again goes back to a leaf a line. Each
+line's table row sums up its leaves the way a folded row does, and the
+marker at the tree's right edge shows a highlight (◆), a search match (•)
+or the colour the line's leaves share. Moving, selecting and searching
+work a line at a time; `←` still walks up to clades, drawn bright. Trees of
+more than 20,000 leaves open this way (`--overview` does it for any tree).
+
 With 256 colours or more the colours are Tableau's 10 (and two more) and a
 viridis gradient. With 16 colours they are the terminal's own, picked to
 stay apart, and with none (`NO_COLOR`) the markers become the digits and
@@ -126,6 +163,11 @@ letters the legend lists.
 | `space`, `Shift+↑ ↓` `J K`, `a A` | select the leaf or clade; select while moving; all, none |
 | `m`, `x`, `X` | highlight the selection; take it off; clear all |
 | `o`, `O`, `C` | colour by a column; legend on or off; pick the table's columns |
+| `c`, `E` | fold the clade under the cursor into one row, or open it; open every fold |
+| `r`, `R` | root on the branch above the cursor; root at the midpoint |
+| `L`, `T` | ladderize (up, down, file order); the tree as the file has it |
+| `b` | draw long branches cut short |
+| `z` | overview: four leaves a line in braille, the whole tree, back to one |
 | `u` | leaves and rows that don't match |
 | `M` | mouse on or off (off lets the terminal select text) |
 | `?`, `q` | keys, quit |
@@ -143,14 +185,15 @@ go test ./...
 
 ## Plan
 
-This is the second of five rounds:
+This is the third of five rounds:
 
 1. **Read and draw** (done): Newick and metadata, tree and table lined up,
    scrolling, zoom, scale bar, `--demo`.
-2. **Find and mark** (this): search and filter, selection, colour by a
+2. **Find and mark** (done): search and filter, selection, colour by a
    column, legend, highlights, column picker.
-3. **Reshape**: collapse clades with summary rows, re-root, ladderize,
-   long-branch breaks, an overview zoom for very large trees.
+3. **Reshape** (this): fold clades into summary rows, re-root on a branch
+   or at the midpoint, ladderize, long-branch cuts, an overview in braille
+   for very large trees.
 4. **Get things out**: Newick of a subtree, leaf lists, rows, SVG, a
    terminal snapshot, a session file.
 5. **Graphics**: try drawing the tree pane with Sixel or the kitty

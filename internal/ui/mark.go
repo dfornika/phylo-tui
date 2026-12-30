@@ -26,7 +26,7 @@ func (m *Model) setSearch(s string) error {
 // recount counts the matches among the drawn leaves.
 func (m *Model) recount() {
 	m.nMatch = 0
-	for _, id := range m.leaf {
+	for _, id := range m.ids {
 		if m.match[id] {
 			m.nMatch++
 		}
@@ -53,7 +53,7 @@ func (m *Model) nextMatch(d int) {
 	}
 	for k := 1; k <= n; k++ {
 		r := ((from+d*k)%n + n) % n
-		if m.match[m.leaf[r]] {
+		if m.rowMatches(r) {
 			if (d > 0 && r <= from) || (d < 0 && r >= from) {
 				m.message = "search went round to the other end"
 			}
@@ -69,7 +69,7 @@ func (m *Model) matchFrom(from int) {
 	n := len(m.leaf)
 	for k := range n {
 		r := (from + k) % n
-		if m.match[m.leaf[r]] {
+		if m.rowMatches(r) {
 			m.cursor, m.up = r, 0
 			return
 		}
@@ -79,23 +79,33 @@ func (m *Model) matchFrom(from int) {
 
 // matchRank is which match view row r is (1 for the first), or 0.
 func (m Model) matchRank(r int) int {
-	if !m.match[m.leaf[r]] {
+	if !m.rowMatches(r) {
 		return 0
 	}
 	k := 0
 	for v := 0; v <= r; v++ {
-		if m.match[m.leaf[v]] {
+		if m.rowMatches(v) {
 			k++
 		}
 	}
 	return k
 }
 
+// rowMatches: a leaf view row r stands for matches the search.
+func (m Model) rowMatches(r int) bool {
+	for _, id := range m.rowIDs(r, r) {
+		if m.match[id] {
+			return true
+		}
+	}
+	return false
+}
+
 // target is the leaves a selection action works on: the selected ones
 // among those drawn, or, with none selected, the clade or leaf under the
 // cursor.
 func (m Model) target() (ids []int, what string) {
-	for _, id := range m.leaf {
+	for _, id := range m.ids {
 		if m.sel[id] {
 			ids = append(ids, id)
 		}
@@ -103,12 +113,12 @@ func (m Model) target() (ids []int, what string) {
 	if len(ids) > 0 {
 		return ids, "selected"
 	}
-	lo, hi := m.cladeRows(m.cursorNode())
-	for r := lo; r <= hi; r++ {
-		ids = append(ids, m.leaf[r])
-	}
-	if len(ids) == 1 {
+	ids = append(ids, m.cursorIDs()...)
+	switch {
+	case len(ids) == 1:
 		return ids, "leaf"
+	case m.up == 0 && m.overview():
+		return ids, "line"
 	}
 	return ids, "clade"
 }
@@ -116,20 +126,22 @@ func (m Model) target() (ids []int, what string) {
 // toggle selects the leaf or clade under the cursor, or unselects it when
 // all of it is selected already.
 func (m *Model) toggle() {
-	lo, hi := m.cladeRows(m.cursorNode())
+	ids := m.cursorIDs()
 	all := true
-	for r := lo; r <= hi && all; r++ {
-		all = m.sel[m.leaf[r]]
+	for _, id := range ids {
+		if all = m.sel[id]; !all {
+			break
+		}
 	}
-	for r := lo; r <= hi; r++ {
-		m.sel[m.leaf[r]] = !all
+	for _, id := range ids {
+		m.sel[id] = !all
 	}
-	if hi > lo {
+	if len(ids) > 1 {
 		verb := "selected"
 		if all {
 			verb = "unselected"
 		}
-		m.message = fmt.Sprintf("%s %s", verb, plural(hi-lo+1, "leaf", "leaves"))
+		m.message = fmt.Sprintf("%s %s", verb, plural(len(ids), "leaf", "leaves"))
 	}
 }
 
@@ -138,17 +150,21 @@ func (m *Model) toggle() {
 func (m *Model) extend(d int) {
 	if m.up > 0 {
 		lo, hi := m.cladeRows(m.cursorNode())
-		for r := lo; r <= hi; r++ {
-			m.sel[m.leaf[r]] = true
+		for _, id := range m.rowIDs(lo, hi) {
+			m.sel[id] = true
 		}
 		m.cursor, m.up = hi, 0
 		if d < 0 {
 			m.cursor = lo
 		}
 	}
-	m.sel[m.leaf[m.cursor]] = true
-	m.cursor = max(0, min(len(m.leaf)-1, m.cursor+d))
-	m.sel[m.leaf[m.cursor]] = true
+	for _, id := range m.cursorIDs() {
+		m.sel[id] = true
+	}
+	m.cursor = max(0, min(len(m.leaf)-1, m.cursor+d*m.per()))
+	for _, id := range m.cursorIDs() {
+		m.sel[id] = true
+	}
 }
 
 // selectAll selects every drawn leaf, or unselects every leaf.
@@ -157,14 +173,14 @@ func (m *Model) selectAll(on bool) {
 		clear(m.sel)
 		return
 	}
-	for _, id := range m.leaf {
+	for _, id := range m.ids {
 		m.sel[id] = true
 	}
 }
 
 // selected counts the selected leaves among those drawn, and in all.
 func (m Model) selected() (shown, all int) {
-	for _, id := range m.leaf {
+	for _, id := range m.ids {
 		if m.sel[id] {
 			shown++
 		}

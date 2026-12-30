@@ -253,6 +253,13 @@ var helpLines = func() []string {
 		{"O", "legend on or off"},
 		{"C", "choose and order the table's columns"},
 		{"", ""},
+		{"c  E", "fold the clade under the cursor into one row, or open it · open all"},
+		{"r  R", "root on the middle of the branch above the cursor · at the midpoint"},
+		{"L", "ladderize: bigger clades on top, at the bottom, file order"},
+		{"T", "the tree as the file has it (its root and order)"},
+		{"b", "draw branches much longer than the rest cut short (═)"},
+		{"z", "overview: four leaves a line in braille, the whole tree, back"},
+		{"", ""},
 		{"u", "leaves without metadata, rows not in the tree, near matches"},
 		{"M", "mouse on or off (off lets the terminal select text)"},
 		{"?  q", "this help · quit"},
@@ -266,7 +273,8 @@ var helpLines = func() []string {
 		{"", "\"quote values\" with spaces · name= is the leaf name · !text"},
 		{"", ""},
 		{"● ○ ◆", "leaf with metadata, leaf without, highlighted leaf"},
-		{"▌ underline", "selected leaf"},
+		{"▌ underline", "selected leaf (▖: some of a folded clade or line)"},
+		{"▸ ┄", "folded clade, as deep as its deepest leaf"},
 	}
 	var out []string
 	for _, k := range keys {
