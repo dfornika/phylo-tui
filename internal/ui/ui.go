@@ -35,6 +35,10 @@ type Options struct {
 	Ladderize string // "up" (big clades on top), "down", or "" (file order)
 	Cut       bool   // draw long branches cut short
 	Overview  bool   // open with the whole tree on the screen
+
+	ColorCats bool     // colour a column of numbers or dates as categories
+	Inputs    Inputs   // where the tree and metadata came from, for session files
+	Session   *Session // a session to restore: its root, folds, marks and the like
 }
 
 // BigTree is the number of leaves past which the viewer opens with the
@@ -56,6 +60,7 @@ const (
 	mismatchOverlay
 	colourOverlay
 	columnOverlay
+	exportOverlay
 )
 
 // zooms are the horizontal zoom steps; zooms[fitZoom] fits the pane.
@@ -148,6 +153,9 @@ type Model struct {
 
 	drag int // view row a drag started on, or -1
 
+	exportAt int    // the export the path prompt is for
+	confirm  string // a path there is a file at already, to write over on a second enter
+
 	c *cache
 
 	// placement for the current width, zoom and tree
@@ -189,6 +197,11 @@ func New(o Options) (Model, error) {
 		m.ladder = 2
 	default:
 		return m, fmt.Errorf("--ladderize %q: use up or down", o.Ladderize)
+	}
+	if o.Session != nil && o.Session.Rooted != "" {
+		if err := m.rootFrom(o.Session.Rooted); err != nil {
+			return m, err
+		}
 	}
 	if o.Midpoint {
 		if at, d, ok := m.rooted.Midpoint(); ok {
@@ -238,7 +251,12 @@ func New(o Options) (Model, error) {
 		if err != nil {
 			return m, fmt.Errorf("--color: %w", err)
 		}
-		m.colourBy(c, false)
+		m.colourBy(c, o.ColorCats)
+	}
+	if o.Session != nil {
+		if err := m.restore(o.Session); err != nil {
+			return m, err
+		}
 	}
 	return m, nil
 }
@@ -484,6 +502,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.toggleCut()
 	case "z":
 		m.nextVZoom()
+	case "e":
+		m.ov, m.ovTop, m.ovCur = exportOverlay, 0, 0
 	}
 	return m, nil
 }
@@ -612,7 +632,7 @@ func (m *Model) settle() {
 	}
 	if m.ov != noOverlay {
 		lines := len(m.overlayLines())
-		if m.ov == colourOverlay || m.ov == columnOverlay {
+		if m.ov == colourOverlay || m.ov == columnOverlay || m.ov == exportOverlay {
 			m.ovCur = max(0, min(m.ovCur, m.pickerLen()-1))
 			// keep the chosen line in view (the picker's lines start after a heading)
 			at := m.ovCur + pickerHead
@@ -803,7 +823,7 @@ func (m *Model) motion(ms tea.Mouse) {
 func (m *Model) wheel(ms tea.Mouse) {
 	if m.ov != noOverlay {
 		step := 3
-		if m.ov == colourOverlay || m.ov == columnOverlay {
+		if m.ov == colourOverlay || m.ov == columnOverlay || m.ov == exportOverlay {
 			step = 1
 		}
 		d := 0
