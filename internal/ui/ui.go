@@ -30,7 +30,16 @@ type Options struct {
 	Branches bool     // and the branches of clades that are all one colour
 	Filter   string   // show only the leaves this query matches
 	Columns  []string // the table columns to show, in this order (nil: all)
+
+	Midpoint  bool   // root the tree at its midpoint
+	Ladderize string // "up" (big clades on top), "down", or "" (file order)
+	Cut       bool   // draw long branches cut short
+	Overview  bool   // open with the whole tree on the screen
 }
+
+// BigTree is the number of leaves past which the viewer opens with the
+// whole tree on the screen.
+const BigTree = 20000
 
 type pane int
 
@@ -71,10 +80,17 @@ type column struct {
 // rows are view rows; leaf maps a view row to its id.
 type Model struct {
 	o        Options
-	full     *tree.Tree
-	fullLay  *tree.Layout
-	names    []string // per id
-	low      []string // names in lower case, for queries
+	base     *tree.Tree   // as read
+	rooted   *tree.Tree   // re-rooted, or base
+	full     *tree.Tree   // rooted, then ladderized: every leaf
+	idOf     []int        // per node of rooted and full: the leaf's id, or -1
+	rerooted bool         // rooted is not base
+	ladder   int          // 0: file order; 1: big clades on top; 2: at the bottom
+	folded   map[int]bool // per node of full: drawn as one row
+	cut      bool         // long branches drawn cut short
+	vz       int          // 0: a leaf a line; 1: four; 2: the whole tree
+	names    []string     // per id
+	low      []string     // names in lower case, for queries
 	lowRows  [][]string
 	join     *meta.Join
 	cols     []column
@@ -84,10 +100,15 @@ type Model struct {
 	// the tree as drawn
 	t         *tree.Tree
 	lay       *tree.Layout
-	leaf      []int // view row -> id
-	pos, size []int // per view node: preorder position, nodes in its clade
-	gen       int   // counts changes of the drawn tree
+	fullOf    []int  // per view node: its node in full
+	ids       []int  // the drawn leaves, folded ones too, in order
+	rows      []span // per view row: the leaves it stands for
+	leaf      []int  // per view row: its first leaf's id
+	rowOf     []int  // per id: its view row, or -1
+	pos, size []int  // per view node: preorder position, nodes in its clade
+	gen       int    // counts changes of the drawn tree
 	filter    string
+	fq        *query.Query
 
 	width, height int
 	sized         bool
@@ -134,18 +155,49 @@ type Model struct {
 	scale  float64
 	xKey   [3]int
 	widest int
+	// and in braille dots, for the overview
+	x2      []int
+	scale2  float64
+	x2Key   [3]int
+	widest2 int
 }
 
 // New is a viewer for o, or an error when o's colour, filter or columns
 // don't fit the data.
 func New(o Options) (Model, error) {
-	m := Model{o: o, full: o.Tree, fullLay: tree.NewLayout(o.Tree), zoom: fitZoom, mouse: o.Mouse, theme: o.Theme,
-		xKey: [3]int{-1, -1, -1}, drag: -1, legend: true, c: &cache{labelGen: -1}}
-	for _, l := range m.fullLay.Order {
+	m := Model{o: o, base: o.Tree, rooted: o.Tree, full: o.Tree, zoom: fitZoom, mouse: o.Mouse, theme: o.Theme,
+		xKey: [3]int{-1, -1, -1}, x2Key: [3]int{-1, -1, -1}, drag: -1, legend: true, c: &cache{labelGen: -1},
+		folded: map[int]bool{}, cut: o.Cut}
+	m.idOf = make([]int, len(o.Tree.Nodes))
+	for i := range m.idOf {
+		m.idOf[i] = -1
+	}
+	for _, l := range o.Tree.Leaves() {
 		name := o.Tree.Nodes[l].Name
+		m.idOf[l] = len(m.names)
 		m.names = append(m.names, name)
 		m.low = append(m.low, query.Lower(name))
 	}
+	if o.Overview || len(m.names) > BigTree {
+		m.vz = 2
+	}
+	switch o.Ladderize {
+	case "", "none":
+	case "up":
+		m.ladder = 1
+	case "down":
+		m.ladder = 2
+	default:
+		return m, fmt.Errorf("--ladderize %q: use up or down", o.Ladderize)
+	}
+	if o.Midpoint {
+		if at, d, ok := m.rooted.Midpoint(); ok {
+			m.reroot(at, d)
+		} else {
+			return m, fmt.Errorf("--midpoint: the tree needs branch lengths and two leaves")
+		}
+	}
+	m.reshape()
 	n := len(m.names)
 	m.sel, m.hl, m.match = make([]bool, n), make([]int, n), make([]bool, n)
 	for i := range m.hl {
@@ -303,7 +355,7 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.overlayKey(k)
 		return m, nil
 	}
-	page := max(1, m.bodyH()-1)
+	page := max(1, m.bodyH()-1) * m.per()
 	switch k {
 	case "q":
 		return m, tea.Quit
@@ -416,6 +468,22 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		if m.cols != nil {
 			m.ov, m.ovTop, m.ovCur = columnOverlay, 0, 0
 		}
+	case "c":
+		m.fold()
+	case "E":
+		m.unfoldAll()
+	case "r":
+		m.rerootHere()
+	case "R":
+		m.midpoint()
+	case "L":
+		m.nextLadder()
+	case "T":
+		m.asRead()
+	case "b":
+		m.toggleCut()
+	case "z":
+		m.nextVZoom()
 	}
 	return m, nil
 }
@@ -433,7 +501,7 @@ func (m *Model) move(d int) {
 		m.up = 0
 		return
 	}
-	m.cursor += d
+	m.cursor += d * m.per()
 }
 
 // cursorNode is the node the cursor is on: the leaf on its row, or up
@@ -470,10 +538,19 @@ func (m *Model) toChild() {
 
 func (m *Model) panTo(node int) {
 	m.place()
-	at := m.x[node] - m.pan
+	at := m.colOf(node) - m.pan
 	if at < 0 || at >= m.treeFit() {
-		m.pan = max(0, m.x[node]-m.treeFit()/4)
+		m.pan = max(0, m.colOf(node)-m.treeFit()/4)
 	}
+}
+
+// colOf is the screen column of node n before panning: in the overview,
+// the cell of its dot.
+func (m Model) colOf(n int) int {
+	if m.overview() {
+		return m.x2[n] / 2
+	}
+	return m.x[n]
 }
 
 // scrollSideways moves the focused pane: the tree by a few columns, the
@@ -495,10 +572,10 @@ func (m *Model) setZoom(z int) {
 	}
 	m.place()
 	node := m.cursorNode()
-	at := m.x[node] - m.pan
+	at := m.colOf(node) - m.pan
 	m.zoom = z
 	m.place()
-	m.pan = m.x[node] - at
+	m.pan = m.colOf(node) - at
 }
 
 // settle keeps every position in range and the cursor on screen.
@@ -509,17 +586,27 @@ func (m *Model) settle() {
 	for m.up > 0 && m.t.Nodes[m.cursorNodeAt(m.up-1)].Parent < 0 {
 		m.up--
 	}
-	h := m.bodyH()
-	m.top = max(0, min(m.top, n-h))
-	row := m.lay.Row[m.cursorNode()]
-	if row < m.top {
-		m.top = row
+	h, p := m.bodyH(), m.per()
+	if p > 1 && m.up == 0 {
+		m.cursor = m.cursor / p * p
 	}
-	if row >= m.top+h {
-		m.top = row - h + 1
+	// in lines of p rows: the first shown, and the cursor's
+	lines := (n + p - 1) / p
+	top := max(0, min(m.top/p, lines-h))
+	line := m.lay.Row[m.cursorNode()] / p
+	if line < top {
+		top = line
 	}
+	if line >= top+h {
+		top = line - h + 1
+	}
+	m.top = top * p
 	m.place()
-	m.pan = max(0, min(m.pan, m.widest+1-m.treeFit()))
+	widest := m.widest
+	if m.overview() {
+		widest = m.widest2 / 2
+	}
+	m.pan = max(0, min(m.pan, widest+1-m.treeFit()))
 	if m.cols != nil {
 		m.colOff = max(0, min(m.colOff, len(m.shown)-1))
 	}
@@ -560,10 +647,21 @@ func (m *Model) place() {
 	m.x, m.scale = m.lay.Columns(m.t, key[0], zooms[m.zoom]/zooms[fitZoom])
 	m.widest = 0
 	for _, l := range m.lay.Order {
-		m.widest = max(m.widest, m.x[l])
+		m.widest = max(m.widest, m.lay.ReachCol(l, m.x, m.scale))
 	}
 	m.xKey = key
+	// in dots: two a cell, in the overview's room
+	fit2 := 2 * m.overviewFit()
+	m.x2, m.scale2 = m.lay.Columns(m.t, fit2, zooms[m.zoom]/zooms[fitZoom])
+	m.widest2 = 0
+	for _, l := range m.lay.Order {
+		m.widest2 = max(m.widest2, m.lay.ReachCol(l, m.x2, m.scale2))
+	}
 }
+
+// overviewFit is the cells the overview's drawing fits in: the tree pane
+// less a marker column.
+func (m Model) overviewFit() int { return max(4, m.treeW()-2) }
 
 // Screen geometry: the title on row 0, headings on row 1, the leaf rows
 // from row 2, the status line last.
@@ -615,12 +713,17 @@ func (m Model) labelW() int {
 
 // treeFit is the columns the drawing fits in at zoom 1: the pane less a
 // marker, a space and the label room.
-func (m Model) treeFit() int { return max(4, m.treeW()-2-m.labelW()) }
+func (m Model) treeFit() int {
+	if m.overview() {
+		return m.overviewFit()
+	}
+	return max(4, m.treeW()-2-m.labelW())
+}
 
 // rowAt is the view row at screen line y, or -1.
 func (m Model) rowAt(y int) int {
-	if r := y - firstRowY; r >= 0 && r < m.bodyH() && m.top+r < len(m.leaf) {
-		return m.top + r
+	if k := y - firstRowY; k >= 0 && k < m.bodyH() && m.top+k*m.per() < len(m.leaf) {
+		return m.top + k*m.per()
 	}
 	return -1
 }
@@ -651,7 +754,7 @@ func (m *Model) click(ms tea.Mouse) {
 	if r >= 0 {
 		m.cursor, m.up = r, 0
 		m.drag = r
-		if ms.X < tw {
+		if ms.X < tw && !m.overview() {
 			if n := m.nodeAt(r, ms.X); n >= 0 && !m.t.IsLeaf(n) {
 				m.cursorTo(n)
 			}
@@ -688,9 +791,10 @@ func (m *Model) motion(ms tea.Mouse) {
 	if r < 0 {
 		return
 	}
-	lo, hi := min(m.drag, r), max(m.drag, r)
-	for v := lo; v <= hi; v++ {
-		m.sel[m.leaf[v]] = true
+	lo, _ := m.lineRows(min(m.drag, r))
+	_, hi := m.lineRows(max(m.drag, r))
+	for _, id := range m.rowIDs(lo, hi) {
+		m.sel[id] = true
 	}
 	m.cursor, m.up = r, 0
 }
@@ -737,8 +841,9 @@ func (m *Model) wheel(ms tea.Mouse) {
 		return
 	}
 	// move the view, and the cursor with it where it would leave the view
-	h, n := m.bodyH(), len(m.leaf)
-	m.top = max(0, min(m.top+down, n-h))
+	p := m.per()
+	h, n := m.bodyH()*p, len(m.leaf)
+	m.top = max(0, min(m.top+down*p, n-h))
 	if row := m.lay.Row[m.cursorNode()]; row < m.top || row >= m.top+h {
 		m.cursor, m.up = max(m.top, min(m.cursor, m.top+h-1)), 0
 	}

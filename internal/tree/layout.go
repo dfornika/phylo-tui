@@ -13,6 +13,14 @@ type Layout struct {
 	MaxDepth  float64
 	Cladogram bool // the tree has no branch lengths: depth counts branches
 
+	// Drawing may differ from the true depths: Cut caps long branches, and
+	// a node drawn for a folded clade reaches past its own depth.
+	Draw    []float64 // per node: the depth it is drawn at (nil: Depth)
+	Broken  []bool    // per node: its branch is drawn cut short (nil: none)
+	Cap     float64   // the length long branches are cut to, or 0
+	Reach   []float64 // per node: how deep the drawing reaches under it (nil: Draw)
+	DrawMax float64   // the deepest the drawing reaches
+
 	pre []int
 }
 
@@ -57,7 +65,68 @@ func NewLayout(t *Tree) *Layout {
 		l.Row[i] = (l.Row[first] + l.Row[last]) / 2
 		l.Lo[i], l.Hi[i] = l.Lo[first], l.Hi[last]
 	}
+	l.DrawMax = l.MaxDepth
 	return l
+}
+
+// Cut draws branches longer than cap at length cap, marked as cut; cap 0
+// draws them all at their length. It keeps reaches set before.
+func (l *Layout) Cut(t *Tree, cap float64) {
+	if cap <= 0 || l.Cladogram {
+		l.Draw, l.Broken, l.Cap = nil, nil, 0
+		l.reachMax()
+		return
+	}
+	l.Cap = cap
+	l.Draw = make([]float64, len(t.Nodes))
+	l.Broken = make([]bool, len(t.Nodes))
+	for _, i := range l.pre {
+		nd := &t.Nodes[i]
+		if nd.Parent < 0 {
+			continue
+		}
+		step := l.Depth[i] - l.Depth[nd.Parent]
+		if step > cap {
+			step, l.Broken[i] = cap, true
+		}
+		l.Draw[i] = l.Draw[nd.Parent] + step
+	}
+	l.reachMax()
+}
+
+// SetReach says the drawing at node i reaches depth d (in drawn depth),
+// as a folded clade's leaves do.
+func (l *Layout) SetReach(i int, d float64) {
+	if l.Reach == nil {
+		l.Reach = make([]float64, len(l.Depth))
+	}
+	l.Reach[i] = d
+	l.DrawMax = max(l.DrawMax, d)
+}
+
+// DrawDepth is the depth node i is drawn at.
+func (l *Layout) DrawDepth(i int) float64 {
+	if l.Draw != nil {
+		return l.Draw[i]
+	}
+	return l.Depth[i]
+}
+
+// ReachOf is how deep the drawing at node i reaches: past its own depth
+// for a folded clade.
+func (l *Layout) ReachOf(i int) float64 {
+	d := l.DrawDepth(i)
+	if l.Reach != nil {
+		d = max(d, l.Reach[i])
+	}
+	return d
+}
+
+func (l *Layout) reachMax() {
+	l.DrawMax = 0
+	for _, i := range l.Order {
+		l.DrawMax = max(l.DrawMax, l.ReachOf(i))
+	}
 }
 
 // Columns gives each node a column: depth × scale rounded, but always at
@@ -71,16 +140,23 @@ func (l *Layout) Columns(t *Tree, fit int, zoom float64) (x []int, scale float64
 		widest := 0
 		for _, i := range l.pre {
 			if p := t.Nodes[i].Parent; p >= 0 {
-				x[i] = max(x[p]+1, int(math.Round(l.Depth[i]*s)))
+				step := 1
+				if l.Broken != nil && l.Broken[i] {
+					step = 3 // room for the cut mark
+				}
+				x[i] = max(x[p]+step, int(math.Round(l.DrawDepth(i)*s)))
 			} else {
 				x[i] = 0
 			}
 			widest = max(widest, x[i])
+			if l.Reach != nil && l.Reach[i] > 0 {
+				widest = max(widest, l.ReachCol(i, x, s))
+			}
 		}
 		return widest
 	}
-	if l.MaxDepth > 0 && fit > 1 {
-		lo, hi := 0.0, float64(fit-1)/l.MaxDepth
+	if l.DrawMax > 0 && fit > 1 {
+		lo, hi := 0.0, float64(fit-1)/l.DrawMax
 		if place(hi) <= fit-1 {
 			lo = hi
 		} else {
@@ -100,12 +176,25 @@ func (l *Layout) Columns(t *Tree, fit int, zoom float64) (x []int, scale float64
 	return x, scale
 }
 
+// ReachCol is the column node i's drawing reaches at scale s, given its
+// column in x: past it for a folded clade.
+func (l *Layout) ReachCol(i int, x []int, s float64) int {
+	c := x[i]
+	if l.Reach != nil && l.Reach[i] > 0 {
+		// as far past the node as the clade's leaves are deeper than it
+		c = max(c, x[i]+int(math.Round((l.Reach[i]-l.DrawDepth(i))*s)))
+	}
+	return c
+}
+
 // Directions a cell's line goes, from its centre.
 const (
 	Up uint8 = 1 << iota
 	Down
 	Left
 	Right
+	// Cut marks the cell of a branch drawn cut short.
+	Cut
 )
 
 // Band is the lines of rows [top, top+n) and columns [left, left+w): each
@@ -178,8 +267,16 @@ func (l *Layout) BandOwners(t *Tree, x []int, top, n, left, w int) ([][]uint8, [
 				continue
 			}
 			set(r, xp, Right, c, 2)
+			cut := -1
+			if l.Broken != nil && l.Broken[c] {
+				cut = (xp + x[c]) / 2
+			}
 			for col := max(xp+1, left); col < min(x[c], left+w); col++ {
-				set(r, col, Left|Right, c, 2)
+				b := Left | Right
+				if col == cut {
+					b |= Cut
+				}
+				set(r, col, b, c, 2)
 			}
 			set(r, x[c], Left, c, 3)
 		}

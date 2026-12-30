@@ -1,0 +1,16 @@
+phylo-tui · test.nwk · 60 leaves · test.csv: 5 columns · 2 without metadata, 1 row not in the tree, 1 near …  
+0─────────0.01──────0.02──────0.03───────0.04────│ sample_id collection_date place     sample_type          › 
+                 ⢀⣀⣀⣀⣀⣠⢴⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠯⠭⢽⣒⠒⠒⠒⠲⠦ ●│ S27 +3    03-26–04-17     3 values  2 values               
+      ⢠⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⢼   ⣀⡘⠚⠿⠷⠖⠒⠒⠒⠒                 ●│ S26 +3    03-14–04-26     3 values  3 values               
+⡤⠤⠤⠤⠤⠤⢼          ⠘⠺⣭⣉⣛⣁⣀⣀                       ●│ S54 +3    03-18–03-31     Northvale 3 values               
+⡇     ⠸⢴⢒⣒⣒⣒⣒⣒⣒⣶⣶⣤⣤⡤ ⠉                          ●│ S46 +3    03-27–06-17     2 values  3 values               
+⡇      ⠈⠙⠒⢒⣒⣒⠶⠒⠂  ⠉⠉⠉                           ●│ S25 +3    05-03–06-27     2 values  2 values               
+⡇     ⡖⠒⠯⠭⠽⣮⣭⠤⠄                                 ●│ S38 +3    05-12–06-03     2 values  3 values               
+⡇   ⢀⣀⡇         ⢰⠒⠒⠒⠒⠒⠒⠒⠒⣏⣙⣳⣶⣂⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀        ●│ S12 +3    09-06–10-04     Ashford   4 values               
+⡇   ⢸ ⡇      ⡏⠉⠉⢹⢠⠤⣶⠦             ⠉⠉            ●│ S30 +3    4 values        2 values  3 values               
+⡇   ⢸ ⠓⠒⠒⠒⠒⠒⠒⡇  ⠈⠹⠤⠤⠤⢴⣒⣒⡯⠭⠟                     ●│ S21 +3    03-16–04-07     Westmoor  4 values               
+⠉⠉⠉⠉⢹        ⠧⠤⠤⠤⢴⣒⠒⠲⠦⠭⠍                        ●│ S01 +3    02-15–04-26     2 values  4 values               
+    ⢸   ⢠⠤⠤⠤⠤⠤⣖⡒⠒⠒⠛⠶⠄                           ●│ S51 +3    4 values        2 values  3 values               
+    ⠸⠤⠤⠤⢼   ⡤⣤⣬⣭⠉⠉⠉⠉⠛⠁                          ●│ S37 +3    4 values        4 values  2 values               
+        ⢸⣀⣀⡏⣇⣾⣙⡓⠶⠄                              ●│ S20 +3    06-30–07-21     Westmoor  2 values               
+overview: 4 leaves a line (z for more)                                               4 a line · 1/60 · ? keys 

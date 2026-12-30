@@ -123,3 +123,18 @@ func (t *Tree) Prune(keep func(leaf int) bool) (pruned *Tree, orig []int) {
 	}
 	return p, orig
 }
+
+// LeafCount is the number of leaves under node n (1 for a leaf).
+func (t *Tree) LeafCount(n int) int {
+	k := 0
+	stack := []int{n}
+	for len(stack) > 0 {
+		i := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if t.IsLeaf(i) {
+			k++
+		}
+		stack = append(stack, t.Nodes[i].Children...)
+	}
+	return k
+}

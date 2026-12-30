@@ -1,0 +1,16 @@
+phylo-tui · test.nwk · 60 leaves · 2 clades folded (E) · test.csv: 5 columns · 2 without metadata, 1 row no…  
+0────────0.01─────0.02──────0.03─────────────────│ sample_id collection_date place     sample_type          › 
+                ┌───┬▸┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ 5 leaves │ ▸ 5       03-26–04-17     3 values  3 values               
+                │   └─┬─────● S22                │ S22       2026-03-14      Eastport  blood                  
+      ┌─────────┤     └─● S58                    │ S58       2026-03-15      Eastport  sputum                 
+      │         │┌─┬▸ 2 leaves                   │ ▸ 2       03-26–04-26     Northvale 2 values               
+      │         └┤ └● S53                        │ S53       2026-03-23      Northvale blood                  
+┌─────┤          └┬● S06                         │ S06       2026-03-18      Northvale sputum                 
+│     │           └┬──● S16                      │ S16       2026-03-31      Northvale wound                  
+│     │            └● S46                        │ S46       2026-03-27      Northvale sputum                 
+│     │┌──────┬● S24                             │ S24       2026-06-11      Eastport  rectal swab            
+│     └┤      └───● S07                          │ S07       2026-05-27      Eastport  urine                  
+│      │┌───────┬● S39                           │ S39       2026-06-17      Eastport  urine                  
+│      └┤       └──● S25                         │ S25       2026-06-27      Eastport  sputum                 
+│       └───┬○ S50                               │ S50       –               –         –                      
+folded a clade of 2 leaves into one row (c opens it, E opens them all)                      row 4/55 · ? keys 
