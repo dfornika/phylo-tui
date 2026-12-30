@@ -1,0 +1,16 @@
+phylo-tui · test.nwk · 10 leaves · test.csv: 4 columns · 1 without metadata, 1 row not in the tre…  
+0───────────0.005────────0.01────────0.015───│ sample_id collection_date city                     › 
+                    ┌───────┬──● S01         │ S01       2026-03-02      Kelowna                    
+               ┌────┤       └─● S02          │ S02       2026-03-09      Kelowna                    
+┌──────────────┤    └─────────● S03          │ S03       2026-02-21      Kamloops                   
+│              └────────┬──● S04             │ S04       2026-01-15      Victoria                   
+│                       └─┬● S05             │ S05       2026-04-01      Victoria                   
+│                         └● S06             │ S06       2026-04-03      Nanaimo                    
+│           ┌──────────┬─────● S07           │ S07       2025-11-30      Prince George              
+├───────────┤          └────● S08            │ S08       2025-12-04      Prince George              
+│           └─────────────────────────● S09  │ S09       2025-10-12      Vancouver                  
+└────────────────────────────────────○ S10   │ S10       –               –                          
+                                             │                                                      
+                                             │                                                      
+                                             │                                                      
+S01 · from root 0.0123 · branch 0.0012 · node above 100                               1/10 · ? keys 

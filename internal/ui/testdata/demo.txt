@@ -1,0 +1,30 @@
+phylo-tui · test.nwk · 60 leaves · test.csv: 5 columns · 2 without metadata, 1 row not in the tree, 1 near match (u)    
+0─────────0.01───────0.02──────0.03──────0.04─────────│ sample_id collection_date place     sample_type sequence_type › 
+                                       ┌─● S27        │ S27       2026-04-13      Westmoor  rectal swab ST131           
+                        ┌──────────────┤ ┌────┬● S32  │ S32       2026-03-26      Eastport  rectal swab ST131           
+                       ┌┤              └─┤    └● S05  │ S05       2026-04-17      Riverton  rectal swab ST131           
+                  ┌────┤│                └● S34       │ S34       2026-04-05      Eastport  urine       ST131           
+                  │    │└● S26                        │ S26       2026-04-12      Westmoor  blood       ST131           
+                  │    └┬──────● S22                  │ S22       2026-03-14      Eastport  blood       ST131           
+      ┌───────────┤     └─● S58                       │ S58       2026-03-15      Eastport  sputum      ST131           
+      │           │  ┌┬● S33                          │ S33       2026-04-26      Northvale urine       ST38            
+      │           │┌─┤└● S54                          │ S54       2026-03-26      Northvale blood       ST38            
+      │           └┤ └● S53                           │ S53       2026-03-23      Northvale blood       ST38            
+┌─────┤            └┬● S06                            │ S06       2026-03-18      Northvale sputum      ST38            
+│     │             └┬───● S16                        │ S16       2026-03-31      Northvale wound       ST38            
+│     │              └● S46                           │ S46       2026-03-27      Northvale sputum      ST38            
+│     │ ┌──────┬─● S24                                │ S24       2026-06-11      Eastport  rectal swab ST410           
+│     └─┤      └────● S07                             │ S07       2026-05-27      Eastport  urine       ST410           
+│       │┌────────┬● S39                              │ S39       2026-06-17      Eastport  urine       ST410           
+│       └┤        └──● S25                            │ S25       2026-06-27      Eastport  sputum      ST410           
+│        └───┬─○ S50                                  │ S50       –               –         –           –               
+│            └● S59                                   │ S59       2026-06-08      Eastport  blood       ST410           
+│          ┌┬● S52                                    │ S52       2026-05-03      Riverton  sputum      ST648           
+│       ┌──┤└● S38                                    │ S38       2026-05-26      Northvale urine       ST648           
+│     ┌─┤  └● S28                                     │ S28       2026-06-03      Riverton  wound       ST648           
+│     │ └──┬──● S36                                   │ S36       2026-05-12      Northvale blood       ST648           
+│     │    └─● S56                                    │ S56       2026-05-28      Riverton  urine       ST648           
+│     │                  ┌─┬● S12                     │ S12       2025-09-06      Ashford   wound       ST167           
+│     │          ┌───────┤ └┬● S49                    │ S49       2025-09-06      Ashford   blood       ST167           
+│     │          │       │  └● S17                    │ S17       2025-10-04      Ashford   sputum      ST167           
+S27 · from root 0.03982 · branch 0.002202                                                                 1/60 · ? keys 
