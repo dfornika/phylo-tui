@@ -270,6 +270,7 @@ var helpLines = func() []string {
 		{"T", "the tree as the file has it (its root and order)"},
 		{"b", "draw branches much longer than the rest cut short (═)"},
 		{"z", "overview: four leaves a line in braille, the whole tree, back"},
+		{"p", "draw the tree in pixels, in terminals that show pictures, or in text"},
 		{"", ""},
 		{"e", "export: Newick of the tree or the clade, the leaf list, metadata"},
 		{"", "rows, an SVG, the screen as HTML, a session file (--session opens it)"},

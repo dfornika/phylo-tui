@@ -39,6 +39,7 @@ phylo-tui tree.nwk meta.csv --columns place,sample_type
 phylo-tui tree.nwk --midpoint --ladderize up
 phylo-tui tree.nwk --cut-long          # draw an outgroup's long branch cut short
 phylo-tui big.nwk --overview           # the whole tree on the screen, in braille
+phylo-tui tree.nwk --graphics auto     # the tree in pixels, where the terminal can
 
 phylo-tui --session view.json          # open a view saved with e, p
 phylo-tui export --svg tree.svg tree.nwk meta.csv --color place
@@ -186,6 +187,31 @@ phylo-tui export --save-session view.json tree.nwk meta.csv --midpoint --color p
 selected leaves, else every leaf shown. PDF is left out: any SVG tool
 converts the drawing.
 
+## Pixels
+
+In a terminal that can show pictures, `p` (or `--graphics auto` at the
+start) draws the tree pane as a picture: branches at their true length
+rather than rounded to whole cells, thin lines, round markers, and a sharp
+overview of thousands of leaves. Rows still line up with the table, and
+leaf names, the table, the legend and everything else stay text. Keys,
+colours, folds, highlights and the mouse work as in text. `p` again goes
+back to text. Text is the default, and the viewer uses pixels only when
+the terminal answers that it can show them.
+
+| Terminal | How |
+| --- | --- |
+| kitty (0.28 and up), Ghostty | the kitty graphics protocol |
+| foot, WezTerm, Windows Terminal (1.22 and up), xterm (`-ti vt340`) | Sixel |
+| VS Code | Sixel, once `terminal.integrated.enableImages` is on |
+| tmux 3.4 and up | Sixel when tmux was built with it; or kitty's protocol passed through to the terminal outside, with `set -g allow-passthrough on` and `--graphics kitty` |
+| tmux 2.7 (RHEL 8) | text only |
+
+`--graphics kitty` or `--graphics sixel` skips the question and uses
+that protocol. Where a terminal offers both, Sixel is used. For Sixel the
+viewer needs the terminal to say how big its cells are, in pixels, to line
+the picture up; when it doesn't, `auto` stays in text and `sixel` guesses
+small. So far it has been tried in kitty 0.32 and xterm 390.
+
 ## Colours
 
 With 256 colours or more the colours are Tableau's 10 (and two more) and a
@@ -213,6 +239,7 @@ letters the legend lists.
 | `L`, `T` | ladderize (up, down, file order); the tree as the file has it |
 | `b` | draw long branches cut short |
 | `z` | overview: four leaves a line in braille, the whole tree, back to one |
+| `p` | draw the tree in pixels, in terminals that show pictures, or in text |
 | `e` | export: Newick, leaf list, rows, SVG, the screen as HTML, a session file |
 | `u` | leaves and rows that don't match |
 | `M` | mouse on or off (off lets the terminal select text) |
@@ -231,18 +258,19 @@ go test ./...
 
 ## Plan
 
-This is the fourth of five rounds:
+The five rounds of the first plan are in:
 
-1. **Read and draw** (done): Newick and metadata, tree and table lined up,
+1. **Read and draw**: Newick and metadata, tree and table lined up,
    scrolling, zoom, scale bar, `--demo`.
-2. **Find and mark** (done): search and filter, selection, colour by a
-   column, legend, highlights, column picker.
-3. **Reshape** (done): fold clades into summary rows, re-root on a branch
-   or at the midpoint, ladderize, long-branch cuts, an overview in braille
-   for very large trees.
-4. **Get things out** (this): Newick of the tree and of a clade, leaf
-   lists, rows, SVG, the screen as HTML, session files, and
-   `phylo-tui export` for scripts. (Reading ArborView HTML and Nextstrain
-   JSON, also planned here, is still to come.)
-5. **Graphics**: try drawing the tree pane with Sixel or the kitty
-   protocol, where the terminal can show it.
+2. **Find and mark**: search and filter, selection, colour by a column,
+   legend, highlights, column picker.
+3. **Reshape**: fold clades into summary rows, re-root on a branch or at
+   the midpoint, ladderize, long-branch cuts, an overview in braille for
+   very large trees.
+4. **Get things out**: Newick of the tree and of a clade, leaf lists,
+   rows, SVG, the screen as HTML, session files, and `phylo-tui export`
+   for scripts.
+5. **Graphics**: the tree pane in pixels, with the kitty protocol or
+   Sixel, where the terminal can show it.
+
+Still to come: reading ArborView HTML and Nextstrain JSON.
