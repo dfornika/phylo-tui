@@ -97,10 +97,15 @@ func (m Model) body(h int) []string {
 	var own [][]int32
 	var dots, hot [][]uint8
 	cur := m.cursorNode()
-	if m.overview() {
+	pixOn := m.pixelsOn()
+	pc := 0 // the picture's width, in pixel mode
+	switch {
+	case pixOn:
+		pc = m.picCols()
+	case m.overview():
 		dots, hot = m.lay.Braille(m.t, m.x2, m.scale2, m.top, p, max(0, rows), m.pan, m.overviewFit(),
 			func(n int) bool { return m.inCursorClade(n, cur) })
-	} else {
+	default:
 		band, own = m.lay.BandOwners(m.t, m.x, m.top, max(0, rows), m.pan, tw)
 	}
 	out := make([]string, 0, h+1)
@@ -135,8 +140,11 @@ func (m Model) body(h int) []string {
 	for k := range h {
 		r := m.top + k*p // the line's first view row
 		lo, hi := m.lineRows(r)
-		var line string
+		var line, pre string
 		switch {
+		case pixOn:
+			pre = m.picCells(k, pc)
+			line = m.pixelLabel(k, rows, r, lo, hi, tw-pc)
 		case k >= rows:
 		case m.overview():
 			line = m.brailleRow(dots[k], hot[k], lo, hi, tw)
@@ -162,13 +170,13 @@ func (m Model) body(h int) []string {
 					b = accentSty.Render("▖")
 				}
 			}
-			line = padR(line, tw) + borderSty.Render("│") + b + cells
+			line = padR(line, tw-pc) + borderSty.Render("│") + b + cells
 		}
-		line = padR(line, mw-1)
+		line = padR(line, mw-1-pc)
 		if k < rows && r/p == curLine {
 			line = onSelection(line)
 		}
-		out = append(out, line+side(k+1))
+		out = append(out, pre+line+side(k+1))
 	}
 	return out
 }
@@ -443,7 +451,7 @@ func (m Model) scaleBar(w int) string {
 		return dim.Render("no branch lengths: drawn by topology")
 	}
 	scale := m.scale
-	if m.overview() {
+	if m.overview() && !m.pixelsOn() {
 		scale = m.scale2 / 2 // cells, not dots
 	}
 	if scale <= 0 || m.lay.MaxDepth <= 0 {
@@ -848,6 +856,9 @@ func (m Model) statusLine() string {
 			s = fmt.Sprintf("%d selected (%d hidden)", all, all-shown)
 		}
 		right = append(right, s)
+	}
+	if m.pixelsOn() {
+		right = append(right, "pixels")
 	}
 	if m.overview() {
 		right = append(right, fmt.Sprintf("%d a line", m.per()))

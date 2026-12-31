@@ -5,6 +5,7 @@
 //	phylo-tui --demo                    a made-up tree and metadata, to try it
 //	phylo-tui --frame 100x30 ...        print one screen as plain text and exit
 //	phylo-tui --session view.json       open a view saved with e, p
+//	phylo-tui --graphics auto ...       draw the tree in pixels, where the terminal can
 //	phylo-tui export --svg out.svg ...  write an export without opening the viewer
 package main
 
@@ -58,6 +59,7 @@ func main() {
 	ladder := flag.String("ladderize", "", "ladderize the tree: `up` (bigger clades on top) or down (L in the viewer)")
 	cutLong := flag.Bool("cut-long", false, "draw branches much longer than the rest cut short (b in the viewer)")
 	overview := flag.Bool("overview", false, "open with the whole tree on the screen, in braille (z in the viewer; on by default past 20,000 leaves)")
+	graphics := flag.String("graphics", "off", "draw the tree in pixels: `MODE` off (text), auto (if the terminal says it can), kitty or sixel (p switches in the viewer)")
 	frame := flag.String("frame", "", "print one screen of `WxH` cells as plain text and exit")
 	showVersion := flag.Bool("version", false, "show the version and exit")
 	sessionIn := flag.String("session", "", "open the view a session `FILE` holds (e, p writes one): its tree, metadata, root, folds, colours and marks")
@@ -175,7 +177,14 @@ func main() {
 		fail(fmt.Errorf("--theme %q: use auto, dark or light", *theme))
 	}
 
-	o := ui.Options{Strict: *strict, Mouse: !*noMouse, Theme: *theme, Session: sess}
+	switch *graphics {
+	case "off", "auto", "kitty", "sixel":
+	default:
+		fail(fmt.Errorf("--graphics %q: use off, auto, kitty or sixel", *graphics))
+	}
+
+	o := ui.Options{Strict: *strict, Mouse: !*noMouse, Theme: *theme, Session: sess, Graphics: *graphics}
+	o.Tmux = os.Getenv("TMUX") != ""
 	o.Inputs = ui.Inputs{IDColumn: *idCol, Separator: *sep, Strict: *strict, SessionFile: *sessionIn}
 	if o.Inputs.Separator == "auto" {
 		o.Inputs.Separator = ""

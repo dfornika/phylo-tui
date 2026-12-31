@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dfornika/phylo-tui/internal/meta"
+	"github.com/dfornika/phylo-tui/internal/pix"
 	"github.com/dfornika/phylo-tui/internal/query"
 	"github.com/dfornika/phylo-tui/internal/tree"
 )
@@ -35,6 +36,9 @@ type Options struct {
 	Ladderize string // "up" (big clades on top), "down", or "" (file order)
 	Cut       bool   // draw long branches cut short
 	Overview  bool   // open with the whole tree on the screen
+
+	Graphics string // draw the tree in pixels: off (text), auto, kitty or sixel
+	Tmux     bool   // running inside tmux
 
 	ColorCats bool     // colour a column of numbers or dates as categories
 	Inputs    Inputs   // where the tree and metadata came from, for session files
@@ -157,6 +161,7 @@ type Model struct {
 	confirm  string // a path there is a file at already, to write over on a second enter
 
 	c *cache
+	g *pixels // pixel mode
 
 	// placement for the current width, zoom and tree
 	x      []int
@@ -175,7 +180,12 @@ type Model struct {
 func New(o Options) (Model, error) {
 	m := Model{o: o, base: o.Tree, rooted: o.Tree, full: o.Tree, zoom: fitZoom, mouse: o.Mouse, theme: o.Theme,
 		xKey: [3]int{-1, -1, -1}, x2Key: [3]int{-1, -1, -1}, drag: -1, legend: true, c: &cache{labelGen: -1},
-		folded: map[int]bool{}, cut: o.Cut}
+		folded: map[int]bool{}, cut: o.Cut, g: &pixels{want: o.Graphics, tmux: o.Tmux}}
+	switch o.Graphics {
+	case "", "off", "auto", "kitty", "sixel":
+	default:
+		return m, fmt.Errorf("--graphics %q: use off, auto, kitty or sixel", o.Graphics)
+	}
 	m.idOf = make([]int, len(o.Tree.Nodes))
 	for i := range m.idOf {
 		m.idOf[i] = -1
@@ -322,17 +332,29 @@ func columns(t *meta.Table, names []string) []column {
 	return cols
 }
 
-// Init asks for the terminal's background colour.
-func (m Model) Init() tea.Cmd { return tea.RequestBackgroundColor }
+// Init asks for the terminal's background colour, and what it can draw
+// when --graphics asks for pixels.
+func (m Model) Init() tea.Cmd {
+	if w := m.g.want; w != "" && w != "off" {
+		return tea.Batch(tea.RequestBackgroundColor, m.ask())
+	}
+	return tea.RequestBackgroundColor
+}
 
 // Update handles keys, the mouse and the terminal.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
+	if ok, c := m.pixelMsg(msg); ok {
+		m.settle()
+		return m, tea.Batch(c, m.picture())
+	}
 	switch msg := msg.(type) {
 	case tea.BackgroundColorMsg:
 		if m.theme == "" || m.theme == "auto" {
 			m.light = !msg.IsDark()
 		}
+		m.g.bg = msg.Color
+		m.g.colours++
 		applyTheme(!m.light, !m.plain)
 	case tea.ColorProfileMsg:
 		m.plain = !richProfile(msg.Profile)
@@ -357,13 +379,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.wheel(msg.Mouse())
 	}
 	m.settle()
-	return m, cmd
+	return m, tea.Batch(cmd, m.picture())
 }
 
 func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	k := msg.String()
+	quit := tea.Quit
+	if m.g.proto == gfxKitty {
+		quit = tea.Sequence(tea.Raw(pix.KittyDelete(kittyID, m.g.tmux)), tea.Quit)
+	}
 	if k == "ctrl+c" {
-		return m, tea.Quit
+		return m, quit
 	}
 	if m.prompt != noPrompt {
 		m.promptKey(msg)
@@ -376,7 +402,9 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	page := max(1, m.bodyH()-1) * m.per()
 	switch k {
 	case "q":
-		return m, tea.Quit
+		return m, quit
+	case "p":
+		return m, m.togglePixels()
 	case "down", "j":
 		m.move(1)
 	case "up", "k":
@@ -737,6 +765,9 @@ func (m Model) treeFit() int {
 	if m.overview() {
 		return m.overviewFit()
 	}
+	if m.pixelsOn() { // the picture, less half a cell for the leaves' markers
+		return max(4, m.picCols()-1)
+	}
 	return max(4, m.treeW()-2-m.labelW())
 }
 
@@ -775,7 +806,14 @@ func (m *Model) click(ms tea.Mouse) {
 		m.cursor, m.up = r, 0
 		m.drag = r
 		if ms.X < tw && !m.overview() {
-			if n := m.nodeAt(r, ms.X); n >= 0 && !m.t.IsLeaf(n) {
+			n := -1
+			switch {
+			case !m.pixelsOn():
+				n = m.nodeAt(r, ms.X)
+			case ms.X < m.picCols():
+				n = m.pixelNodeAt(r, ms.X)
+			}
+			if n >= 0 && !m.t.IsLeaf(n) {
 				m.cursorTo(n)
 			}
 		}
