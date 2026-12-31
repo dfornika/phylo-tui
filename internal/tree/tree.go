@@ -138,3 +138,56 @@ func (t *Tree) LeafCount(n int) int {
 	}
 	return k
 }
+
+// Subtree is the clade under node n as a tree of its own, n its root. The
+// root keeps its name and comment (often a support value) but not its
+// branch length, which belongs to the tree above it. orig gives, per node
+// of the new tree, its node in t.
+func (t *Tree) Subtree(n int) (sub *Tree, orig []int) {
+	sub = New()
+	r := t.Nodes[n]
+	sub.Nodes[0].Name, sub.Nodes[0].Comment = r.Name, r.Comment
+	orig = []int{n}
+	type job struct{ node, parent int }
+	var stack []job
+	push := func(node, parent int) {
+		ch := t.Nodes[node].Children
+		for i := len(ch) - 1; i >= 0; i-- {
+			stack = append(stack, job{ch[i], parent})
+		}
+	}
+	push(n, 0)
+	for len(stack) > 0 {
+		j := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		nd := t.Nodes[j.node]
+		i := sub.Add(j.parent)
+		q := &sub.Nodes[i]
+		q.Name, q.Comment, q.Length, q.HasLength = nd.Name, nd.Comment, nd.Length, nd.HasLength
+		orig = append(orig, j.node)
+		push(j.node, i)
+	}
+	return sub, orig
+}
+
+// MRCA is the lowest node with every node in ns under it (or the node
+// itself, for one). With none it is the root.
+func (t *Tree) MRCA(ns ...int) int {
+	if len(ns) == 0 {
+		return t.Root
+	}
+	// how many of ns are at or under each node on their paths up
+	seen := map[int]int{}
+	for _, n := range ns {
+		for v := n; v >= 0; v = t.Nodes[v].Parent {
+			seen[v]++
+		}
+	}
+	// the lowest node all of them pass through: walk up from the first
+	for v := ns[0]; v >= 0; v = t.Nodes[v].Parent {
+		if seen[v] == len(ns) {
+			return v
+		}
+	}
+	return t.Root
+}

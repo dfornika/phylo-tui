@@ -39,6 +39,9 @@ phylo-tui tree.nwk meta.csv --columns place,sample_type
 phylo-tui tree.nwk --midpoint --ladderize up
 phylo-tui tree.nwk --cut-long          # draw an outgroup's long branch cut short
 phylo-tui big.nwk --overview           # the whole tree on the screen, in braille
+
+phylo-tui --session view.json          # open a view saved with e, p
+phylo-tui export --svg tree.svg tree.nwk meta.csv --color place
 ```
 
 `phylo-tui --help` lists every flag. Flags may come before or after the
@@ -143,6 +146,48 @@ or the colour the line's leaves share. Moving, selecting and searching
 work a line at a time; `←` still walks up to clades, drawn bright. Trees of
 more than 20,000 leaves open this way (`--overview` does it for any tree).
 
+## Export
+
+`e` opens the export menu. Each export asks for a file name, with one
+made from the tree's file name filled in (`tree-clade.nwk`), and writes in
+the current directory unless you give a path. A file there already is
+written over only after a second `enter`, and never the tree, metadata or
+session file that was read.
+
+| Key | Writes |
+| --- | --- |
+| `n` | the tree as shown, as Newick: rooted and ladderized as drawn, cut down by the filter, folded clades whole |
+| `s` | the clade under the cursor as Newick (on a leaf, the clade just above it, as `c` folds) |
+| `l` | leaf names, one a line: the selected leaves, or the leaf or clade under the cursor |
+| `w` | the same leaves' metadata rows, the ID and the shown columns, as CSV (`.tsv` or `.tab` for tabs) |
+| `v` | an SVG of the tree as drawn, every row, with the table's shown columns, colours, highlights, a scale bar and the legend, on white |
+| `h` | the screen as an HTML page, colours kept (menus and messages left out) |
+| `p` | a session file: the files, the root, order, folds, long-branch cuts, filter, search, colours, columns, selection, highlights and zoom |
+
+A session file is JSON that names the tree and metadata by path, relative
+to the session file when they are in its folder or below, and the leaves
+by name. `phylo-tui --session view.json` opens the same view; flags given
+with it win over what it holds (`--color none`), and a tree file given
+with it is used in place of the one it names.
+
+**From a script**, `phylo-tui export` writes the same files without
+opening the viewer, from the view the other flags or a `--session` set up.
+`-` writes to standard output.
+
+```sh
+phylo-tui export --svg tree.svg --rows rows.csv tree.nwk meta.csv --filter 'st=ST131'
+phylo-tui export --clade S01,S09 --newick - tree.nwk     # the smallest clade holding S01 and S09
+phylo-tui export --session view.json --svg view.svg --leaves selected.txt
+phylo-tui export --snapshot screen.html --frame 160x50 tree.nwk meta.csv
+phylo-tui export --save-session view.json tree.nwk meta.csv --midpoint --color place
+```
+
+`--leaves` and `--rows` write the `--clade`'s leaves, else a session's
+selected leaves, else every leaf shown. PDF is left out: any SVG tool
+converts the drawing.
+
+## Colours
+
 With 256 colours or more the colours are Tableau's 10 (and two more) and a
 viridis gradient. With 16 colours they are the terminal's own, picked to
 stay apart, and with none (`NO_COLOR`) the markers become the digits and
@@ -168,6 +213,7 @@ letters the legend lists.
 | `L`, `T` | ladderize (up, down, file order); the tree as the file has it |
 | `b` | draw long branches cut short |
 | `z` | overview: four leaves a line in braille, the whole tree, back to one |
+| `e` | export: Newick, leaf list, rows, SVG, the screen as HTML, a session file |
 | `u` | leaves and rows that don't match |
 | `M` | mouse on or off (off lets the terminal select text) |
 | `?`, `q` | keys, quit |
@@ -185,16 +231,18 @@ go test ./...
 
 ## Plan
 
-This is the third of five rounds:
+This is the fourth of five rounds:
 
 1. **Read and draw** (done): Newick and metadata, tree and table lined up,
    scrolling, zoom, scale bar, `--demo`.
 2. **Find and mark** (done): search and filter, selection, colour by a
    column, legend, highlights, column picker.
-3. **Reshape** (this): fold clades into summary rows, re-root on a branch
+3. **Reshape** (done): fold clades into summary rows, re-root on a branch
    or at the midpoint, ladderize, long-branch cuts, an overview in braille
    for very large trees.
-4. **Get things out**: Newick of a subtree, leaf lists, rows, SVG, a
-   terminal snapshot, a session file.
+4. **Get things out** (this): Newick of the tree and of a clade, leaf
+   lists, rows, SVG, the screen as HTML, session files, and
+   `phylo-tui export` for scripts. (Reading ArborView HTML and Nextstrain
+   JSON, also planned here, is still to come.)
 5. **Graphics**: try drawing the tree pane with Sixel or the kitty
    protocol, where the terminal can show it.

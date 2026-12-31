@@ -18,6 +18,7 @@ const (
 	searchPrompt
 	filterPrompt
 	labelPrompt
+	exportPrompt
 )
 
 func (m *Model) openPrompt(k promptKind, text string) {
@@ -100,6 +101,10 @@ func (m *Model) finishPrompt() {
 			text = fmt.Sprintf("highlight %d", len(m.groups)+1)
 		}
 		m.mark(text)
+	case exportPrompt:
+		if !m.writeExport(text) {
+			return // keep the prompt open to change the name
+		}
 	}
 	m.prompt = noPrompt
 }
@@ -134,6 +139,9 @@ func (m Model) promptLine() string {
 			}
 			hint = fmt.Sprintf("%d of %d leaves · enter shows them, esc goes back", n, len(m.names))
 		}
+	case exportPrompt:
+		lead = "write the " + exports[m.exportAt].what + " to: "
+		hint = "enter writes · esc goes back"
 	case labelPrompt:
 		ids, what := m.target()
 		lead = fmt.Sprintf("highlight %s (%s) as: ", plural(len(ids), "leaf", "leaves"), what)

@@ -229,3 +229,23 @@ func TestLongBranches(t *testing.T) {
 		t.Errorf("cut: drawn %g of %g", l.DrawMax, l.MaxDepth)
 	}
 }
+
+func TestSubtreeAndMRCA(t *testing.T) {
+	tr := parse(t, "((A:1,B:2)x:3,(C:1,(D:1,E:1):2):1);")
+	a, b, d, e := find(tr, "A"), find(tr, "B"), find(tr, "D"), find(tr, "E")
+	x := tr.MRCA(a, b)
+	if tr.Nodes[x].Name != "x" || tr.MRCA(a) != a || tr.MRCA(a, d) != tr.Root || tr.MRCA() != tr.Root {
+		t.Fatalf("MRCA: %d", x)
+	}
+	sub, orig := tr.Subtree(x)
+	if got := newick.Format(sub); got != "(A:1,B:2)x;" {
+		t.Errorf("subtree: %s", got)
+	}
+	if orig[0] != x || len(orig) != 3 {
+		t.Errorf("orig: %v", orig)
+	}
+	de := tr.MRCA(d, e)
+	if got, _ := tr.Subtree(de); newick.Format(got) != "(D:1,E:1);" {
+		t.Errorf("subtree: %s", newick.Format(got))
+	}
+}

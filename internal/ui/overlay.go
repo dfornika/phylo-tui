@@ -15,6 +15,10 @@ func (m *Model) overlayKey(k string) {
 		m.pickerKey(k)
 		return
 	}
+	if m.ov == exportOverlay {
+		m.exportKey(k)
+		return
+	}
 	switch k {
 	case "esc", "q", "?", "u", "enter":
 		m.ov = noOverlay
@@ -37,6 +41,9 @@ func (m *Model) overlayKey(k string) {
 func (m Model) pickerLen() int {
 	if m.ov == colourOverlay {
 		return len(m.cols) // none, then every column but the ID
+	}
+	if m.ov == exportOverlay {
+		return len(exports)
 	}
 	return len(m.cols) - 1
 }
@@ -152,6 +159,8 @@ func (m Model) overlayView(h int) []string {
 		name, hint = "Colour by", "j k choose · enter colours · t gradient or categories · b branches · esc closes"
 	case columnOverlay:
 		name, hint = "Columns", "j k choose · space shows or hides · J K move · a all · esc closes"
+	case exportOverlay:
+		name, hint = "Export", "j k choose · enter or the letter asks for a file name · esc closes"
 	}
 	if hint == "" {
 		hint = "esc closes"
@@ -178,6 +187,8 @@ func (m Model) overlayLines() []string {
 		return m.colourLines()
 	case columnOverlay:
 		return m.columnLines()
+	case exportOverlay:
+		return m.exportLines()
 	}
 	return m.mismatchLines()
 }
@@ -259,6 +270,9 @@ var helpLines = func() []string {
 		{"T", "the tree as the file has it (its root and order)"},
 		{"b", "draw branches much longer than the rest cut short (═)"},
 		{"z", "overview: four leaves a line in braille, the whole tree, back"},
+		{"", ""},
+		{"e", "export: Newick of the tree or the clade, the leaf list, metadata"},
+		{"", "rows, an SVG, the screen as HTML, a session file (--session opens it)"},
 		{"", ""},
 		{"u", "leaves without metadata, rows not in the tree, near matches"},
 		{"M", "mouse on or off (off lets the terminal select text)"},

@@ -42,6 +42,8 @@ jobs:
           file phylo-tui | grep -q 'statically linked'
           ./phylo-tui --version
           ./phylo-tui --demo --frame 100x20
+          ./phylo-tui export --demo --svg demo.svg --snapshot demo.html --save-session demo.json
+          ./phylo-tui --session demo.json --frame 100x20 > /dev/null
       - uses: actions/upload-artifact@v7
         with:
           name: phylo-tui-linux-amd64

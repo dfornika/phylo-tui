@@ -4,6 +4,8 @@
 //	phylo-tui TREE.nwk [META.csv ...]   a Newick tree, with CSV or TSV metadata
 //	phylo-tui --demo                    a made-up tree and metadata, to try it
 //	phylo-tui --frame 100x30 ...        print one screen as plain text and exit
+//	phylo-tui --session view.json       open a view saved with e, p
+//	phylo-tui export --svg out.svg ...  write an export without opening the viewer
 package main
 
 import (
@@ -32,6 +34,11 @@ func (f *files) String() string     { return strings.Join(*f, ",") }
 func (f *files) Set(v string) error { *f = append(*f, v); return nil }
 
 func main() {
+	exporting := len(os.Args) > 1 && os.Args[1] == "export"
+	rest := os.Args[1:]
+	if exporting {
+		rest = rest[1:]
+	}
 	var metas files
 	flag.Var(&metas, "meta", "a metadata `FILE` (CSV or TSV) joined to the leaves by ID; may be given more than once")
 	demoFlag := flag.Bool("demo", false, "show a made-up tree and metadata")
@@ -53,15 +60,30 @@ func main() {
 	overview := flag.Bool("overview", false, "open with the whole tree on the screen, in braille (z in the viewer; on by default past 20,000 leaves)")
 	frame := flag.String("frame", "", "print one screen of `WxH` cells as plain text and exit")
 	showVersion := flag.Bool("version", false, "show the version and exit")
+	sessionIn := flag.String("session", "", "open the view a session `FILE` holds (e, p writes one): its tree, metadata, root, folds, colours and marks")
+
+	// export only
+	var ex ui.Request
+	flag.StringVar(&ex.Newick, "newick", "", "export: write the tree as shown (or the --clade) as Newick to `FILE` (- for standard output)")
+	clade := flag.String("clade", "", "export: the smallest clade holding these `LEAVES` (names separated by commas), for --newick, --leaves and --rows")
+	flag.StringVar(&ex.Leaves, "leaves", "", "export: write the leaf names to `FILE`, one a line: the --clade's, the session's selected ones, or every leaf shown")
+	flag.StringVar(&ex.Rows, "rows", "", "export: write the metadata rows of those leaves to `FILE`, the ID and the shown columns (CSV, or TSV for .tsv)")
+	flag.StringVar(&ex.SVG, "svg", "", "export: write the tree as drawn, with the table and legend, as SVG to `FILE`")
+	flag.StringVar(&ex.Snapshot, "snapshot", "", "export: write a screen of --frame's size (120x40 unless given) as HTML to `FILE`")
+	flag.StringVar(&ex.Session, "save-session", "", "export: write a session file to `FILE`, for --session to open")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: phylo-tui [flags] TREE.nwk [META.csv ...]\n"+
-			"       phylo-tui --demo\n\n"+
+			"       phylo-tui --demo\n"+
+			"       phylo-tui --session view.json\n"+
+			"       phylo-tui export --svg out.svg [flags] TREE.nwk [META.csv ...]\n\n"+
 			"View a Newick tree with its metadata: one table row per leaf, lined up\n"+
 			"with the tree. TREE may be - for standard input. The metadata's first\n"+
-			"column holds the leaf IDs, unless --id-col names another.\n\n")
+			"column holds the leaf IDs, unless --id-col names another.\n\n"+
+			"phylo-tui export writes what the viewer's e menu does, from the view the\n"+
+			"other flags (or a --session) set up, and doesn't open the viewer.\n\n")
 		flag.PrintDefaults()
 	}
-	args := parseArgs(os.Args[1:])
+	args := parseArgs(rest)
 	set := map[string]bool{}
 	flag.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	if *showVersion {
@@ -69,6 +91,73 @@ func main() {
 		return
 	}
 	metas = append(metas, args[min(1, len(args)):]...)
+	exportFlags := []string{"newick", "clade", "leaves", "rows", "svg", "snapshot", "save-session"}
+	if !exporting {
+		for _, f := range exportFlags {
+			if set[f] {
+				fail(fmt.Errorf("--%s writes an export: run it as phylo-tui export --%s ...", f, f))
+			}
+		}
+	} else if ex.Newick+ex.Leaves+ex.Rows+ex.SVG+ex.Snapshot+ex.Session == "" {
+		fail(fmt.Errorf("export: say what to write, with --newick, --leaves, --rows, --svg, --snapshot or --save-session"))
+	}
+
+	// a session gives the files, and what the flags would, unless they are given
+	var sess *ui.Session
+	if *sessionIn != "" {
+		var err error
+		if sess, err = ui.ReadSession(*sessionIn); err != nil {
+			fail(err)
+		}
+		if len(args) == 0 && len(metas) == 0 && !*demoFlag {
+			switch {
+			case sess.Demo > 0:
+				*demoFlag = true
+				if !set["demo-leaves"] {
+					*demoLeaves = sess.Demo
+				}
+			case sess.Tree == "" || sess.Tree == "-":
+				fail(fmt.Errorf("%s: the session's tree came from standard input; give the tree file too", *sessionIn))
+			default:
+				args = []string{sess.Tree}
+				metas = append(metas, sess.Metadata...)
+			}
+		}
+		from := func(name string, v *string, s string) {
+			if !set[name] && s != "" {
+				*v = s
+			}
+		}
+		from("id-col", idCol, sess.IDColumn)
+		from("sep", sep, sess.Separator)
+		if !set["colour"] {
+			from("color", colour, sess.Color)
+		}
+		from("filter", filter, sess.Filter)
+		from("ladderize", ladder, sess.Ladderize)
+		if !set["color"] && !set["colour"] && sess.Color == "" {
+			*colour = "none"
+		}
+		if !set["strict"] {
+			*strict = sess.Strict
+		}
+		if !set["tree"] && sess.TreeIndex > 0 {
+			*which = sess.TreeIndex
+		}
+		if !set["branches"] {
+			*branches = sess.Branches
+		}
+		if !set["cut-long"] {
+			*cutLong = sess.CutLong
+		}
+		if !set["columns"] && sess.Columns != nil {
+			*cols, set["columns"] = strings.Join(sess.Columns, ","), true
+		}
+		if *midpoint {
+			sess.Rooted = ""
+		}
+		set["color"] = true // the session's colour, or none, not the demo's
+	}
 
 	var sepRune rune
 	switch *sep {
@@ -86,7 +175,11 @@ func main() {
 		fail(fmt.Errorf("--theme %q: use auto, dark or light", *theme))
 	}
 
-	o := ui.Options{Strict: *strict, Mouse: !*noMouse, Theme: *theme}
+	o := ui.Options{Strict: *strict, Mouse: !*noMouse, Theme: *theme, Session: sess}
+	o.Inputs = ui.Inputs{IDColumn: *idCol, Separator: *sep, Strict: *strict, SessionFile: *sessionIn}
+	if o.Inputs.Separator == "auto" {
+		o.Inputs.Separator = ""
+	}
 	switch {
 	case *demoFlag:
 		if len(args) > 0 || len(metas) > 0 {
@@ -106,6 +199,7 @@ func main() {
 		}
 		tab.Files = []string{"demo.csv"}
 		o.Tree, o.Table, o.Source, o.Note = trees[0], tab, "demo.nwk", "demo: made-up data"
+		o.Inputs.Demo = *demoLeaves
 	case len(args) == 0:
 		flag.Usage()
 		os.Exit(2)
@@ -115,6 +209,10 @@ func main() {
 			fail(err)
 		}
 		o.Tree, o.Note, o.Source = t, note, filepath.Base(args[0])
+		o.Inputs.Tree, o.Inputs.Metadata = args[0], metas
+		if *which > 1 {
+			o.Inputs.TreeIndex = *which
+		}
 		if args[0] == "-" {
 			o.Source = "stdin"
 		}
@@ -137,11 +235,35 @@ func main() {
 	if o.Color == "none" {
 		o.Color = ""
 	}
+	if sess != nil {
+		o.ColorCats = sess.ColorAsCategories && o.Color == sess.Color
+	}
 	if *demoFlag && !set["color"] && !set["colour"] {
 		o.Color, o.Branches = "sequence_type", true
 	}
 	if set["columns"] {
 		o.Columns = strings.Split(*cols, ",")
+	}
+	if exporting {
+		w, h := 120, 40
+		if *frame != "" {
+			var err error
+			if w, h, err = size(*frame); err != nil {
+				fail(err)
+			}
+		}
+		ex.Width, ex.Height = w, h
+		if *clade != "" {
+			ex.Clade = strings.Split(*clade, ",")
+		}
+		done, err := ui.Export(o, ex, os.Stdout)
+		for _, d := range done {
+			fmt.Fprintln(os.Stderr, "phylo-tui:", d)
+		}
+		if err != nil {
+			fail(err)
+		}
+		return
 	}
 	if *frame != "" {
 		w, h, err := size(*frame)
